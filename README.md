@@ -1,3 +1,5 @@
+# IN DEVELOPEMENT ⚠️
+
 # .exe — Discord scripting bot
 
 .exe is a Python Discord bot with a small, allowlisted scripting language for sending messages and performing server-management actions. **It is not Python**: scripts cannot execute arbitrary Python code.
