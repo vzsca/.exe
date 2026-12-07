@@ -45,6 +45,12 @@ Every instruction must end with a semicolon. Block braces do not need a trailing
 
 Enable **Message Content Intent** in the Discord Developer Portal. **Server Members Intent** is disabled by default; set `ENABLE_MEMBERS_INTENT=true` in `.env` and enable the privileged intent in the Developer Portal only if you need `@guilds_members()`. The bot also needs the relevant Discord permissions for any moderation or management actions you run.
 
+## Docker / Noscape Launcher
+
+The Docker image runs `python -m exe_bot` in the foreground as a non-root user. SQLite data is stored at `/data/exe.sqlite3` on the persistent named volume managed by Noscape Launcher. Logs are emitted to stdout/stderr and collected by Docker.
+
+The launcher manifest is `noscape-manifest.json`; copy it into the Core's configured manifest directory. The image is published as `ghcr.io/vzsca/exe:<version>` from versioned releases.
+
 ## Installation
 
 Clone the repository and create a virtual environment:
