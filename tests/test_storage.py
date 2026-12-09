@@ -3,8 +3,15 @@ import pytest
 from exe_bot.storage import Database, StorageError
 
 
-def test_whitelist_add_list_and_remove(tmp_path):
-    db = Database(str(tmp_path / "exe.sqlite3"))
+@pytest.fixture
+def database(database):
+    db = database
+    yield db
+    db.close()
+
+
+def test_whitelist_add_list_and_remove(database):
+    db = database
     assert db.add_whitelist(123, 456) is True
     assert db.add_whitelist(123, 456) is False
     assert db.is_whitelisted(123)
@@ -14,8 +21,8 @@ def test_whitelist_add_list_and_remove(tmp_path):
     assert not db.is_whitelisted(123)
 
 
-def test_scripts_are_isolated_by_owner(tmp_path):
-    db = Database(str(tmp_path / "exe.sqlite3"))
+def test_scripts_are_isolated_by_owner(database):
+    db = database
     db.save_script(100, "hello", 'send("hello")')
     db.save_script(200, "hello", 'send("different")')
     assert db.get_script(100, "hello") == 'send("hello")'
@@ -26,21 +33,21 @@ def test_scripts_are_isolated_by_owner(tmp_path):
     assert db.get_script(200, "hello") == 'send("different")'
 
 
-def test_script_save_updates_existing_name(tmp_path):
-    db = Database(str(tmp_path / "exe.sqlite3"))
+def test_script_save_updates_existing_name(database):
+    db = database
     db.save_script(100, "hello", 'send("one")')
     db.save_script(100, "hello", 'send("two")')
     assert db.get_script(100, "hello") == 'send("two")'
 
 
-def test_invalid_names_are_rejected(tmp_path):
-    db = Database(str(tmp_path / "exe.sqlite3"))
+def test_invalid_names_are_rejected(database):
+    db = database
     with pytest.raises(StorageError, match="Name must start"):
         db.save_script(100, "../oops", 'send("no")')
 
 
-def test_empty_script_is_rejected(tmp_path):
-    db = Database(str(tmp_path / "exe.sqlite3"))
+def test_empty_script_is_rejected(database):
+    db = database
     with pytest.raises(StorageError, match="between 1 and 8000"):
         db.save_script(100, "empty", "   ")
 
@@ -68,15 +75,15 @@ def test_connection_is_reused_and_usable_from_worker_threads(tmp_path):
     assert not errors
 
 
-def test_failed_write_is_rolled_back(tmp_path):
-    db = Database(str(tmp_path / "exe.sqlite3"))
+def test_failed_write_is_rolled_back(database):
+    db = database
     with pytest.raises(StorageError):
         db.save_script(1, "bad name!", "x")
     db.add_whitelist(5, 1)
     assert db.list_whitelist() == [5]
 
 
-def test_wal_mode_enabled_on_file_database(tmp_path):
-    db = Database(str(tmp_path / "exe.sqlite3"))
+def test_wal_mode_enabled_on_file_database(database):
+    db = database
     assert db._connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     db.close()
