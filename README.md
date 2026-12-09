@@ -121,6 +121,7 @@ All commands use the ! prefix.
 | !exe admin add @user | Add a user to the execution whitelist (owner only). |
 | !exe admin remove @user | Remove a user from the execution whitelist (owner only). |
 | !exe admin list | List whitelisted user IDs (owner only). |
+| !exe admin backup | Create an online SQLite backup in the database directory's backups/ folder (owner only). |
 | !help_exe | Show the built-in language help. |
 
 The configured owner can always run scripts. Other users must be on the whitelist. Saved scripts are scoped to the Discord user who created them.
