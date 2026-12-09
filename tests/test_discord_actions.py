@@ -44,7 +44,7 @@ class FakeMember:
         return str(self.id)
 
 
-def make_context(database_path, *, actor_position=10, bot_position=20, target_role_position=5):
+def make_context(database_path, *, actor_position=10, bot_position=20, target_role_position=5, owner_id=None):
     actor_role = FakeRole(10, "Moderator", actor_position)
     bot_role = FakeRole(20, "Bot", bot_position)
     target_role = FakeRole(30, "Helpers", target_role_position)
@@ -68,11 +68,42 @@ def make_context(database_path, *, actor_position=10, bot_position=20, target_ro
         message=SimpleNamespace(add_reaction=AsyncMock()),
         reply=AsyncMock(),
     )
-    settings = Settings(token="test", owner_id=actor.id, database_path=str(database_path))
+    settings = Settings(token="test", owner_id=actor.id if owner_id is None else owner_id, database_path=str(database_path))
     return ctx, target, build_bot(settings)
 
 
 class DiscordActionTests(IsolatedAsyncioTestCase):
+    async def test_whitelist_revocation_stops_subsequent_script_actions(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(
+                Path(directory) / "db.sqlite3",
+                owner_id=777,
+            )
+            bot.db.add_whitelist(ctx.author.id, 777)
+            ctx.channel.send = AsyncMock()
+
+            async def answer_and_revoke(*args, **kwargs):
+                bot.db.remove_whitelist(ctx.author.id)
+                return SimpleNamespace(
+                    author=ctx.author,
+                    channel=ctx.channel,
+                    bot=False,
+                    content="continue",
+                )
+
+            bot.wait_for = AsyncMock(side_effect=answer_and_revoke)
+            try:
+                await bot.get_command("exe").callback(
+                    ctx,
+                    script='var answer.input{str, "Continue?"} = ""; @send("must not send");',
+                )
+                self.assertIn("permission to run scripts was revoked", ctx.reply.await_args.args[0])
+                self.assertEqual(ctx.channel.send.await_count, 1)
+                self.assertEqual(ctx.channel.send.await_args.args[0], "Continue?")
+                self.assertFalse(bot.db.is_whitelisted(ctx.author.id))
+            finally:
+                await bot.close()
+
     def test_uncertain_action_note_only_reports_in_flight_action(self):
         from exe_bot.bot import _uncertain_action_note
 

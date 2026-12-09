@@ -652,6 +652,16 @@ def build_bot(settings: Settings) -> ExeBot:
 
         async def execute_actions(action_list: list[Instruction] = actions) -> None:
             for index, action in enumerate(action_list, start=1):
+                # Re-check whitelist membership at every action boundary. An action
+                # already in flight is allowed to settle, but revocation prevents
+                # subsequent script actions from starting.
+                if not is_owner(ctx.author.id, settings):
+                    authorized = await asyncio.to_thread(bot.db.is_whitelisted, ctx.author.id)
+                    if not authorized:
+                        raise ScriptError(
+                            "Your permission to run scripts was revoked during execution. "
+                            "No further actions will be started."
+                        )
                 action_name = (
                     "input" if isinstance(action, InputVariable)
                     else "send" if isinstance(action, SendMessage)
