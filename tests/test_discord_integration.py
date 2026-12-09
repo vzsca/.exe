@@ -43,6 +43,23 @@ def make_context(owner_id: int, roles: list[FakeRole]):
 
 
 class DiscordIntegrationTests(IsolatedAsyncioTestCase):
+    def test_role_changes_reject_target_member_at_or_above_actor_hierarchy(self):
+        from exe_bot.bot import _ensure_actor_can_manage_member
+
+        actor = SimpleNamespace(id=123, top_role=10)
+        target = SimpleNamespace(top_role=10)
+        guild = SimpleNamespace(owner_id=999)
+        with self.assertRaisesRegex(Exception, "target member's highest role"):
+            _ensure_actor_can_manage_member(actor, guild, target)
+
+    def test_server_owner_can_manage_member_regardless_of_role_hierarchy(self):
+        from exe_bot.bot import _ensure_actor_can_manage_member
+
+        actor = SimpleNamespace(id=123, top_role=1)
+        target = SimpleNamespace(top_role=100)
+        guild = SimpleNamespace(owner_id=123)
+        _ensure_actor_can_manage_member(actor, guild, target)
+
     async def test_bot_shutdown_cancels_active_script_waiting_for_input(self):
         tmp_path = Path(tempfile.mkdtemp())
         owner_id = 123
