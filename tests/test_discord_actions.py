@@ -357,7 +357,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
             ctx.author.guild_permissions.manage_guild = False
             ctx.author.guild_permissions.administrator = False
-            ctx.guild.fetch_members = AsyncMock()            ctx.channel.send = AsyncMock()
+            ctx.guild.fetch_members = AsyncMock()
             with patch("exe_bot.bot.discord.Member", FakeMember):
                 try:
                     await bot.get_command("exe").callback(
