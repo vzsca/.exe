@@ -39,7 +39,8 @@ jobs:
           assert manifest["manifest_version"] == 1
           assert manifest["bot_id"] == "exe"
           assert manifest["version"] == project["version"]
-          assert manifest["image"].endswith(":" + project["version"])
+          assert manifest["image"] == f"ghcr.io/vzsca/exe:{project['version']}"
+          assert manifest["release_repository"] == "vzsca/.exe"
           assert any(item["name"] == "DISCORD_TOKEN" and item.get("secret") is True
                      for item in manifest["environment"])
           assert any(volume["target"] == "/data" for volume in manifest["volumes"])
