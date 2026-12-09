@@ -16,6 +16,7 @@ class FakeRole:
         self.name = name
         self.position = position
         self._default = default
+        self.permissions = discord.Permissions.none()
         self.mention = f"<@&{role_id}>"
 
     def __ge__(self, other):
