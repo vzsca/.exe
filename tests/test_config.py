@@ -63,3 +63,20 @@ def test_message_budget_rejects_values_outside_supported_range(monkeypatch):
     monkeypatch.setenv("MAX_SCRIPT_MESSAGES", "101")
     with pytest.raises(RuntimeError, match="between 1 and 100"):
         _bounded_int("MAX_SCRIPT_MESSAGES", 10, 1, 100)
+
+
+def test_owner_id_accepts_maximum_sqlite_integer(monkeypatch):
+    from exe_bot.config import load_settings
+
+    monkeypatch.setenv("DISCORD_TOKEN", "test-token")
+    monkeypatch.setenv("OWNER_ID", str((1 << 63) - 1))
+    assert load_settings().owner_id == (1 << 63) - 1
+
+
+def test_owner_id_rejects_value_above_sqlite_integer_range(monkeypatch):
+    from exe_bot.config import load_settings
+
+    monkeypatch.setenv("DISCORD_TOKEN", "test-token")
+    monkeypatch.setenv("OWNER_ID", str(1 << 63))
+    with pytest.raises(RuntimeError, match="OWNER_ID must be a positive Discord user ID"):
+        load_settings()

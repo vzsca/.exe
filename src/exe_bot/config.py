@@ -6,6 +6,9 @@ import os
 from dotenv import load_dotenv
 
 
+_SQLITE_MAX_INTEGER = (1 << 63) - 1
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     token: str
@@ -69,8 +72,10 @@ def load_settings() -> Settings:
         owner_id = int(os.environ["OWNER_ID"])
     except (KeyError, ValueError) as exc:
         raise RuntimeError("Set OWNER_ID to your numeric Discord user ID") from exc
-    if owner_id <= 0:
-        raise RuntimeError("OWNER_ID must be a positive Discord user ID")
+    if not 0 < owner_id <= _SQLITE_MAX_INTEGER:
+        raise RuntimeError(
+            f"OWNER_ID must be a positive Discord user ID no greater than {_SQLITE_MAX_INTEGER}"
+        )
 
     database_path = os.getenv("DATABASE_PATH", "data/exe.sqlite3").strip()
     if not database_path:
