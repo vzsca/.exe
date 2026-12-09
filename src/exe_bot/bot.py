@@ -38,6 +38,14 @@ _CREATE_RE = re.compile(r"^create\s+([A-Za-z][A-Za-z0-9_-]{0,31})\s*::\s*(.+)$",
 _NAME_COMMAND_RE = re.compile(r"^(run|delete)\s+([A-Za-z][A-Za-z0-9_-]{0,31})$", re.IGNORECASE)
 
 
+def _ensure_actor_can_manage_member(actor: discord.Member, guild: discord.Guild, member: discord.Member) -> None:
+    """Enforce Discord's member hierarchy for role changes performed by the bot."""
+    if guild.owner_id != actor.id and member.top_role >= actor.top_role:
+        raise ScriptError(
+            "Your highest role must be above the target member's highest role."
+        )
+
+
 def _strip_fence(source: str) -> str:
     cleaned = source.strip()
     if cleaned.startswith("```") and cleaned.endswith("```"):
@@ -188,6 +196,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 raise ScriptError("Could not look up that member; check the bot's server access.") from exc
             if role.is_default():
                 raise ScriptError("The @everyone role cannot be assigned or removed this way.")
+            _ensure_actor_can_manage_member(actor, guild, member)
             if name == "give_role" and not actor_permissions.administrator:
                 role_permissions = role.permissions
                 missing_permissions = sorted(
