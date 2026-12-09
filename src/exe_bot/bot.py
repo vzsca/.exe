@@ -161,6 +161,18 @@ def build_bot(settings: Settings) -> ExeBot:
                 raise ScriptError("Could not look up that member; check the bot's server access.") from exc
             if role.is_default():
                 raise ScriptError("The @everyone role cannot be assigned or removed this way.")
+            if name == "give_role" and not actor_permissions.administrator:
+                role_permissions = role.permissions
+                missing_permissions = sorted(
+                    permission
+                    for permission, enabled in role_permissions
+                    if enabled and not getattr(actor_permissions, permission, False)
+                )
+                if missing_permissions:
+                    raise ScriptError(
+                        "You cannot assign a role that grants permissions you do not have: "
+                        + ", ".join(missing_permissions) + "."
+                    )
             if role >= bot_member.top_role:
                 raise ScriptError("The bot's highest role must be above the target role.")
             if guild.owner_id != actor.id and role >= actor.top_role:
