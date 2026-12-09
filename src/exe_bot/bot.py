@@ -230,13 +230,27 @@ def build_bot(settings: Settings) -> ExeBot:
                     requested = [permission.strip().lower() for permission in raw_permissions.split(",")]
                     if any(not permission for permission in requested):
                         raise ScriptError("Separate role permissions with commas, without empty entries.")
-                    unsupported = sorted(set(requested) - allowed_role_permissions)
+                    requested_permissions = set(requested)
+                    unsupported = sorted(requested_permissions - allowed_role_permissions)
                     if unsupported:
                         raise ScriptError(
                             "Unsupported role permission(s): " + ", ".join(unsupported)
                             + ". 'administrator' and other high-risk permissions are not allowed."
                         )
-                    for permission in set(requested):
+                    # Manage Roles alone must not let a script author manufacture
+                    # permissions they do not personally hold, then assign that role
+                    # to themselves or another member.
+                    if not actor_permissions.administrator:
+                        missing = sorted(
+                            permission for permission in requested_permissions
+                            if not getattr(actor_permissions, permission, False)
+                        )
+                        if missing:
+                            raise ScriptError(
+                                "You cannot grant role permission(s) you do not have: "
+                                + ", ".join(missing) + "."
+                            )
+                    for permission in requested_permissions:
                         setattr(role_permissions, permission, True)
 
             created_role = await guild.create_role(
