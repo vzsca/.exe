@@ -46,6 +46,9 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
         owner_id = 123
         short = FakeRole(11111111111111111, "Mod")
         long = FakeRole(22222222222222222, "Moderator")
+        # This test covers name-boundary matching, not mention authorization.
+        short.mentionable = True
+        long.mentionable = True
         ctx, channel, _, _ = make_context(owner_id, [short, long])
         bot = build_bot(Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3")))
         try:
