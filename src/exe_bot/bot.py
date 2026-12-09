@@ -106,6 +106,17 @@ def _merge_channel_overwrites(
     return merged
 
 
+def _uncertain_action_note(current_action: dict) -> str:
+    """Warn when an interrupted Discord request may have been applied remotely."""
+    if not current_action.get("in_flight"):
+        return ""
+    action_name = current_action.get("name", "unknown")
+    return (
+        f" The current action ({action_name}) may or may not have been applied by Discord; "
+        "check the server before retrying."
+    )
+
+
 def _partial_execution_note(completed_actions: int) -> str:
     """Explain already-applied side effects when a later script action fails."""
     if completed_actions <= 0:
@@ -587,7 +598,12 @@ def build_bot(settings: Settings) -> ExeBot:
             await ctx.reply(f"Syntax error: {exc}", mention_author=False)
             return False
 
-        current_action = {"index": 0, "name": "not started", "completed": 0}
+        current_action = {
+            "index": 0,
+            "name": "not started",
+            "completed": 0,
+            "in_flight": False,
+        }
         runtime_variables: dict[str, str] = {}
         user_input_variables: set[str] = set()
         log.info(".exe script parsed: %d actions (channel=%s actor=%s timeout=%ss)",
@@ -613,7 +629,7 @@ def build_bot(settings: Settings) -> ExeBot:
                     else "if" if isinstance(action, IfEquals)
                     else action.name
                 )
-                current_action.update(index=index, name=action_name)
+                current_action.update(index=index, name=action_name, in_flight=True)
                 started = time.monotonic()
                 log.info(".exe action %d/%d starting: %s (channel=%s actor=%s)",
                          index, len(actions), action_name, ctx.channel.id, ctx.author.id)
@@ -773,6 +789,7 @@ def build_bot(settings: Settings) -> ExeBot:
                             ) from exc
                     if isinstance(action, (InputVariable, SendMessage, DiscordAction)):
                         current_action["completed"] = int(current_action["completed"]) + 1
+                    current_action["in_flight"] = False
                 finally:
                     log.info(".exe action %d/%d finished: %s (elapsed=%.2fs, channel=%s actor=%s)",
                              index, len(actions), action_name, time.monotonic() - started,
@@ -800,7 +817,8 @@ def build_bot(settings: Settings) -> ExeBot:
             await ctx.reply(
                 "Script stopped: execution time limit reached. "
                 f"{current_action['completed']} action(s) completed before the timeout; "
-                "completed Discord changes cannot be rolled back automatically.",
+                "completed Discord changes cannot be rolled back automatically."
+                + _uncertain_action_note(current_action),
                 mention_author=False,
             )
         except ScriptError as exc:
@@ -830,7 +848,8 @@ def build_bot(settings: Settings) -> ExeBot:
             )
             await ctx.reply(
                 "Discord rejected an action in this script; details were written to the bot log."
-                + _partial_execution_note(current_action["completed"]),
+                + _partial_execution_note(current_action["completed"])
+                + _uncertain_action_note(current_action),
                 mention_author=False,
             )
         except Exception:
@@ -840,7 +859,8 @@ def build_bot(settings: Settings) -> ExeBot:
             )
             await ctx.reply(
                 "Script failed unexpectedly; details were written to the bot log."
-                + _partial_execution_note(current_action["completed"]),
+                + _partial_execution_note(current_action["completed"])
+                + _uncertain_action_note(current_action),
                 mention_author=False,
             )
         return False
