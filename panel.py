@@ -49,7 +49,7 @@ def set_env(key: str, value: str) -> None:
     temporary_path = Path(temporary_name)
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as temporary_file:
-            temporary_file.write("\\n".join(lines) + "\\n")
+            temporary_file.write("\n".join(lines) + "\n")
             temporary_file.flush()
             os.fsync(temporary_file.fileno())
         os.replace(temporary_path, ENV_PATH)
