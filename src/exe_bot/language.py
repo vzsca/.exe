@@ -841,7 +841,14 @@ def _normalize_indented_blocks(source: str) -> str:
             raise ScriptError(f"Line {number}: indentation must use spaces")
         parsed_lines.append((indent, stripped, number))
 
-    def parse_level(index: int, parent_indent: int) -> tuple[list[str], int]:
+    def parse_level(
+        index: int, parent_indent: int, depth: int = 1
+    ) -> tuple[list[str], int]:
+        if depth > _MAX_DEPTH:
+            line_no = parsed_lines[index][2] if index < len(parsed_lines) else 1
+            raise ScriptError(
+                f"Line {line_no}: block nesting exceeds {_MAX_DEPTH} levels"
+            )
         result: list[str] = []
         while index < len(parsed_lines):
             indent, text, line_no = parsed_lines[index]
@@ -859,7 +866,7 @@ def _normalize_indented_blocks(source: str) -> str:
                 if index + 1 >= len(parsed_lines) or parsed_lines[index + 1][0] <= indent:
                     raise ScriptError(f"Line {line_no}: block body cannot be empty")
                 child_indent = parsed_lines[index + 1][0]
-                children, next_index = parse_level(index + 1, indent)
+                children, next_index = parse_level(index + 1, indent, depth + 1)
                 if not children:
                     raise ScriptError(f"Line {line_no}: block body cannot be empty")
                 result.append(_block_to_compact(text[:-1].rstrip(), children, line_no))
@@ -909,7 +916,7 @@ def _normalize_indented_blocks(source: str) -> str:
         ):
             if index + 1 >= len(parsed_lines) or parsed_lines[index + 1][0] <= indent:
                 raise ScriptError(f"Line {line_no}: block body cannot be empty")
-            children, index = parse_level(index + 1, indent)
+            children, index = parse_level(index + 1, indent, 1)
             if not children:
                 raise ScriptError(f"Line {line_no}: block body cannot be empty")
             output.append(_block_to_compact(text[:-1].rstrip(), children, line_no))
