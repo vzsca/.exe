@@ -92,6 +92,54 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_send_to_target_channel_rejects_channel_actor_cannot_view(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            target_channel = SimpleNamespace(
+                id=444, name="private", send=AsyncMock(), mention="#private"
+            )
+            ctx.guild.text_channels = [target_channel]
+            ctx.guild.get_channel = lambda channel_id: target_channel if channel_id == 444 else None
+            ctx.author.permissions_in = lambda channel: SimpleNamespace(
+                view_channel=False, send_messages=False
+            )
+            ctx.guild.me.permissions_in = lambda channel: SimpleNamespace(send_messages=True)
+            with patch("exe_bot.bot.discord.Member", FakeMember), patch(
+                "exe_bot.bot.discord.TextChannel", type("FakeTextChannel", (), {})
+            ):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@send("private message", "#444");'
+                    )
+                    self.assertIn("not allowed to view", ctx.reply.await_args.args[0])
+                    target_channel.send.assert_not_awaited()
+                finally:
+                    await bot.close()
+
+    async def test_send_to_target_channel_requires_actor_send_permission(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            target_channel = SimpleNamespace(
+                id=444, name="readonly", send=AsyncMock(), mention="#readonly"
+            )
+            ctx.guild.text_channels = [target_channel]
+            ctx.guild.get_channel = lambda channel_id: target_channel if channel_id == 444 else None
+            ctx.author.permissions_in = lambda channel: SimpleNamespace(
+                view_channel=True, send_messages=False
+            )
+            ctx.guild.me.permissions_in = lambda channel: SimpleNamespace(send_messages=True)
+            with patch("exe_bot.bot.discord.Member", FakeMember), patch(
+                "exe_bot.bot.discord.TextChannel", type("FakeTextChannel", (), {})
+            ):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@send("message", "#444");'
+                    )
+                    self.assertIn("Send Messages", ctx.reply.await_args.args[0])
+                    target_channel.send.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_guild_member_listing_requires_manage_server(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
