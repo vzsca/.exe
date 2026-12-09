@@ -154,7 +154,8 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 self.assertIn(running, bot._script_tasks)
 
                 await bot.close()
-                await asyncio.wait_for(running, timeout=2)
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(running, timeout=2)
 
                 self.assertTrue(running.done())
                 self.assertFalse(bot._script_tasks)
@@ -356,6 +357,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
     async def test_guild_member_listing_requires_manage_server(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.channel.send = AsyncMock()
             ctx.author.guild_permissions.manage_guild = False
             ctx.author.guild_permissions.administrator = False
             ctx.guild.fetch_members = AsyncMock()
