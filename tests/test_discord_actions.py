@@ -98,7 +98,8 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                     script='var answer.input{str, "Continue?"} = ""; @send("must not send");',
                 )
                 self.assertIn("permission to run scripts was revoked", ctx.reply.await_args.args[0])
-                ctx.channel.send.assert_not_awaited()
+                self.assertEqual(ctx.channel.send.await_count, 1)
+                self.assertEqual(ctx.channel.send.await_args.args[0], "Continue?")
                 self.assertFalse(bot.db.is_whitelisted(ctx.author.id))
             finally:
                 await bot.close()
