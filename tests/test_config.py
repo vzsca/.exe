@@ -1,6 +1,6 @@
 import pytest
 
-from exe_bot.config import _positive_float, _positive_int
+from exe_bot.config import _bounded_int, _positive_float, _positive_int
 
 
 def test_script_timeout_accepts_five_minutes(monkeypatch):
@@ -52,3 +52,14 @@ def test_members_intent_rejects_invalid_boolean(monkeypatch):
     monkeypatch.setenv("ENABLE_MEMBERS_INTENT", "sometimes")
     with pytest.raises(RuntimeError, match="ENABLE_MEMBERS_INTENT must be a boolean"):
         load_settings()
+
+
+def test_message_budget_defaults_to_ten_and_accepts_one_hundred(monkeypatch):
+    monkeypatch.setenv("MAX_SCRIPT_MESSAGES", "100")
+    assert _bounded_int("MAX_SCRIPT_MESSAGES", 10, 1, 100) == 100
+
+
+def test_message_budget_rejects_values_outside_supported_range(monkeypatch):
+    monkeypatch.setenv("MAX_SCRIPT_MESSAGES", "101")
+    with pytest.raises(RuntimeError, match="between 1 and 100"):
+        _bounded_int("MAX_SCRIPT_MESSAGES", 10, 1, 100)
