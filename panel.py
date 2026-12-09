@@ -4,6 +4,7 @@ import getpass
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -38,13 +39,24 @@ def set_env(key: str, value: str) -> None:
             break
     else:
         lines.append(prefix + value)
-    temp = ENV_PATH.with_suffix(".env.tmp")
-    temp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    if not IS_WINDOWS:
-        temp.chmod(0o600)
-    temp.replace(ENV_PATH)
-    if not IS_WINDOWS:
-        ENV_PATH.chmod(0o600)
+
+    # mkstemp creates the temporary file with owner-only permissions on POSIX.
+    # Do not write the bot token first and chmod it afterwards: a crash or a
+    # concurrent local user could otherwise expose the secret in a 0644 file.
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=".env.", suffix=".tmp", dir=ENV_PATH.parent, text=True
+    )
+    temporary_path = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as temporary_file:
+            temporary_file.write("\\n".join(lines) + "\\n")
+            temporary_file.flush()
+            os.fsync(temporary_file.fileno())
+        os.replace(temporary_path, ENV_PATH)
+        if not IS_WINDOWS:
+            ENV_PATH.chmod(0o600)
+    finally:
+        temporary_path.unlink(missing_ok=True)
 
 
 def running_process():
