@@ -306,3 +306,25 @@ def test_backup_reports_published_file_when_directory_fsync_fails(
         assert restored.get_script(321, "published") == "send(1)"
     finally:
         restored.close()
+
+
+def test_backup_failure_before_publish_preserves_existing_destination(
+    database, tmp_path, monkeypatch
+):
+    import os
+    from exe_bot import storage
+
+    destination = tmp_path / "existing-backup.sqlite3"
+    original_contents = b"previous backup must remain untouched"
+    destination.write_bytes(original_contents)
+    database.save_script(654, "new-data", "send(1)")
+
+    def fail_file_sync(descriptor):
+        raise OSError("disk sync failed before publication")
+
+    monkeypatch.setattr(storage.os, "fsync", fail_file_sync)
+    with pytest.raises(StorageError, match="Could not create SQLite backup"):
+        database.backup(destination)
+
+    assert destination.read_bytes() == original_contents
+    assert list(tmp_path.glob(".existing-backup.sqlite3.*.tmp")) == []
