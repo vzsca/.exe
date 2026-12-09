@@ -241,6 +241,27 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_role_assignment_rejects_permissions_actor_does_not_have(self):
+        with TemporaryDirectory() as directory:
+            ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
+            privileged_role = FakeRole(31, "Ban Moderators", 4)
+            privileged_role.permissions = discord.Permissions(ban_members=True)
+            ctx.guild.roles.append(privileged_role)
+            ctx.guild.get_role = lambda role_id: next(
+                (role for role in ctx.guild.roles if role.id == role_id), None
+            )
+            ctx.author.guild_permissions.ban_members = False
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@add_role("456", "Ban Moderators");'
+                    )
+                    self.assertIn("cannot assign a role", ctx.reply.await_args.args[0])
+                    self.assertIn("ban_members", ctx.reply.await_args.args[0])
+                    target.add_roles.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_role_assignment_requires_manage_roles_permission(self):
         with TemporaryDirectory() as directory:
             ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
