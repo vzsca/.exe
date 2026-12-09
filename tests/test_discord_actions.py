@@ -293,7 +293,9 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             user = SimpleNamespace(id=888)
             ctx.guild.ban = AsyncMock()
             try:
-                with patch.object(type(bot), "fetch_user", new=AsyncMock(return_value=user)) as fetch_user:
+                with patch("exe_bot.bot.discord.Member", FakeMember), patch.object(
+                    type(bot), "fetch_user", new=AsyncMock(return_value=user)
+                ) as fetch_user:
                     await bot.get_command("exe").callback(
                         ctx, script='@ban("888", "confirmed abuse");'
                     )
@@ -312,7 +314,9 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             user = SimpleNamespace(id=888)
             ctx.guild.unban = AsyncMock()
             try:
-                with patch.object(type(bot), "fetch_user", new=AsyncMock(return_value=user)) as fetch_user:
+                with patch("exe_bot.bot.discord.Member", FakeMember), patch.object(
+                    type(bot), "fetch_user", new=AsyncMock(return_value=user)
+                ) as fetch_user:
                     await bot.get_command("exe").callback(
                         ctx, script='@unban("888", "appeal accepted");'
                     )
