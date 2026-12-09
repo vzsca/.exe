@@ -42,9 +42,10 @@ class Database:
         self._connection.row_factory = sqlite3.Row
         self._connection.execute("PRAGMA foreign_keys = ON")
         if path != ":memory:":
-            # WAL + NORMAL: far fewer fsyncs per write, still crash-safe for the DB file.
+            # WAL + FULL: sync each committed transaction so a successful
+            # write is durable across OS crashes and power loss.
             self._connection.execute("PRAGMA journal_mode = WAL")
-            self._connection.execute("PRAGMA synchronous = NORMAL")
+            self._connection.execute("PRAGMA synchronous = FULL")
         self.initialize()
 
     def close(self) -> None:
