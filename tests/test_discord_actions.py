@@ -71,6 +71,18 @@ def make_context(database_path, *, actor_position=10, bot_position=20, target_ro
 
 
 class DiscordActionTests(IsolatedAsyncioTestCase):
+    def test_uncertain_action_note_only_reports_in_flight_action(self):
+        from exe_bot.bot import _uncertain_action_note
+
+        self.assertEqual(
+            _uncertain_action_note({"name": "ban", "in_flight": False}),
+            "",
+        )
+        note = _uncertain_action_note({"name": "create_channel", "in_flight": True})
+        self.assertIn("create_channel", note)
+        self.assertIn("may or may not have been applied", note)
+        self.assertIn("before retrying", note)
+
     async def test_user_cannot_run_two_scripts_at_the_same_time(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
