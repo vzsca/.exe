@@ -10,6 +10,37 @@ def database(tmp_path):
     db.close()
 
 
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX file permissions only")
+def test_database_and_wal_files_are_owner_only(tmp_path):
+    import os
+    import stat
+
+    path = tmp_path / "private.sqlite3"
+    path.touch()
+    path.chmod(0o644)
+
+    db = Database(str(path))
+    try:
+        db.save_script(123, "private", "send(1)")
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        wal_path = tmp_path / "private.sqlite3-wal"
+        assert wal_path.exists()
+        assert stat.S_IMODE(wal_path.stat().st_mode) == 0o600
+    finally:
+        db.close()
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX file permissions only")
+def test_backup_file_is_owner_only(database, tmp_path):
+    import stat
+
+    destination = tmp_path / "private-backup.sqlite3"
+    database.save_script(123, "private", "send(1)")
+    database.backup(destination)
+
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o600
+
+
 def test_whitelist_add_list_and_remove(database):
     db = database
     assert db.add_whitelist(123, 456) is True
