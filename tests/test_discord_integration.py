@@ -74,3 +74,20 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
             self.assertEqual(channel.send.await_args.kwargs["allowed_mentions"].roles, [selected_role])
         finally:
             await bot.close()
+
+
+    async def test_non_whitelisted_user_is_denied_and_whitelisted_user_runs(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id, guest_id = 123, 456
+        ctx, channel, replies, _ = make_context(guest_id, [])
+        bot = build_bot(Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3")))
+        try:
+            await bot.get_command("exe").callback(ctx, script='@send("hi");')
+            self.assertTrue(replies and replies[-1].startswith("Access denied"))
+            channel.send.assert_not_awaited()
+
+            bot.db.add_whitelist(guest_id, owner_id)
+            await bot.get_command("exe").callback(ctx, script='@send("hi");')
+            channel.send.assert_awaited_once()
+        finally:
+            await bot.close()
