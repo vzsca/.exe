@@ -78,6 +78,17 @@ def _ensure_clear_history_permissions(
         )
 
 
+def _partial_execution_note(completed_actions: int) -> str:
+    """Explain already-applied side effects when a later script action fails."""
+    if completed_actions <= 0:
+        return ""
+    noun = "action" if completed_actions == 1 else "actions"
+    return (
+        f" {completed_actions} {noun} completed before the failure; "
+        "completed Discord changes cannot be rolled back automatically."
+    )
+
+
 def _strip_fence(source: str) -> str:
     cleaned = source.strip()
     if cleaned.startswith("```") and cleaned.endswith("```"):
@@ -782,7 +793,10 @@ def build_bot(settings: Settings) -> ExeBot:
                 mention_author=False,
             )
         except ScriptError as exc:
-            await ctx.reply(f"Action refused: {exc}", mention_author=False)
+            await ctx.reply(
+                f"Action refused: {exc}{_partial_execution_note(current_action['completed'])}",
+                mention_author=False,
+            )
         except discord.Forbidden as exc:
             log.warning(
                 "Discord denied .exe action outside its action handler in guild %s (channel %s), actor %s: %s",
@@ -793,7 +807,8 @@ def build_bot(settings: Settings) -> ExeBot:
             )
             await ctx.reply(
                 "Discord refused this action. Check the bot's effective permissions and role hierarchy; "
-                "details were written to the bot log.",
+                "details were written to the bot log."
+                + _partial_execution_note(current_action["completed"]),
                 mention_author=False,
             )
         except discord.HTTPException as exc:
@@ -802,13 +817,21 @@ def build_bot(settings: Settings) -> ExeBot:
                 current_action["index"], len(actions), ctx.channel.id, ctx.author.id,
                 getattr(exc, "text", str(exc)),
             )
-            await ctx.reply("Discord rejected an action in this script; details were written to the bot log.", mention_author=False)
+            await ctx.reply(
+                "Discord rejected an action in this script; details were written to the bot log."
+                + _partial_execution_note(current_action["completed"]),
+                mention_author=False,
+            )
         except Exception:
             log.exception(
                 ".exe script failed unexpectedly at action %s/%s (channel=%s actor=%s)",
                 current_action["index"], len(actions), ctx.channel.id, ctx.author.id,
             )
-            await ctx.reply("Script failed unexpectedly; details were written to the bot log.", mention_author=False)
+            await ctx.reply(
+                "Script failed unexpectedly; details were written to the bot log."
+                + _partial_execution_note(current_action["completed"]),
+                mention_author=False,
+            )
         return False
 
     async def run_source(ctx: commands.Context, source: str) -> bool:
