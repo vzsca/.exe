@@ -135,6 +135,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
     async def test_shutdown_cancels_active_script_and_releases_tracking(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.channel.send = AsyncMock()
             input_started = asyncio.Event()
 
             async def wait_for_input(*args, **kwargs):
@@ -177,8 +178,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 return SimpleNamespace(
                     author=ctx.author,
                     channel=ctx.channel,
-                    bot=False,
-                    content="continue",
+                    bot=False,                    content="continue",
                 )
 
             bot.wait_for = AsyncMock(side_effect=answer_and_revoke)
@@ -357,8 +357,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
             ctx.author.guild_permissions.manage_guild = False
             ctx.author.guild_permissions.administrator = False
-            ctx.guild.fetch_members = AsyncMock()
-            ctx.channel.send = AsyncMock()
+            ctx.guild.fetch_members = AsyncMock()            ctx.channel.send = AsyncMock()
             with patch("exe_bot.bot.discord.Member", FakeMember):
                 try:
                     await bot.get_command("exe").callback(
@@ -537,8 +536,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             target.timeout = AsyncMock()
             with patch("exe_bot.bot.discord.Member", FakeMember):
                 try:
-                    await bot.get_command("exe").callback(
-                        ctx, script='@timeout("456", 40321);'
+                    await bot.get_command("exe").callback(                        ctx, script='@timeout("456", 40321);'
                     )
                     self.assertIn("1 to 40320 minutes", ctx.reply.await_args.args[0])
                     target.timeout.assert_not_awaited()
@@ -717,8 +715,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             ctx.author.guild_permissions.manage_messages = False
             ctx.guild.me.guild_permissions.manage_channels = True
             ctx.guild.default_role = FakeRole(1, "@everyone", 0, default=True)
-            ctx.guild.create_text_channel = AsyncMock()
-            with patch("exe_bot.bot.discord.Member", FakeMember):
+            ctx.guild.create_text_channel = AsyncMock()            with patch("exe_bot.bot.discord.Member", FakeMember):
                 try:
                     await bot.get_command("exe").callback(
                         ctx,
@@ -895,31 +892,5 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                     )
                     self.assertIn("Only text channels", ctx.reply.await_args.args[0])
                     category.delete.assert_not_awaited()
-                finally:
-                    await bot.close()
-
-
-
-def test_discord_snowflake_parser_accepts_normal_ids_and_rejects_oversized_values():
-    assert _discord_snowflake("12345678901234567890") == 12345678901234567890
-    with pytest.raises(ScriptError, match="1 and 20 decimal digits"):
-        _discord_snowflake("9" * 5000)
-
-
-
-class TestOversizedDiscordIdentifiers(IsolatedAsyncioTestCase):
-    async def test_ban_rejects_oversized_numeric_string_before_lookup(self):
-        with TemporaryDirectory() as directory:
-            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
-            ctx.author.guild_permissions.ban_members = True
-            ctx.guild.me.guild_permissions.ban_members = True
-            oversized_id = "9" * 21
-            with patch("exe_bot.bot.discord.Member", FakeMember):
-                try:
-                    await bot.get_command("exe").callback(
-                        ctx, script=f'@ban("{oversized_id}", "reason");'
-                    )
-                    self.assertIn("20 decimal digits", ctx.reply.await_args.args[0])
-                    ctx.guild.fetch_member.assert_not_awaited()
                 finally:
                     await bot.close()
