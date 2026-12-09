@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock
@@ -41,6 +42,40 @@ def make_context(owner_id: int, roles: list[FakeRole]):
 
 
 class DiscordIntegrationTests(IsolatedAsyncioTestCase):
+    async def test_bot_shutdown_cancels_active_script_waiting_for_input(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id = 123
+        ctx, channel, _, _ = make_context(owner_id, [])
+        bot = build_bot(
+            Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3"))
+        )
+        waiting = asyncio.Event()
+
+        async def wait_forever(*args, **kwargs):
+            waiting.set()
+            await asyncio.Event().wait()
+
+        bot.wait_for = wait_forever
+        task = asyncio.create_task(
+            bot.get_command("exe").callback(
+                ctx, script='var answer.input{str, "Your answer?"} = ""; @send("done");'
+            )
+        )
+        try:
+            await asyncio.wait_for(waiting.wait(), timeout=1)
+            self.assertEqual(len(bot._script_tasks), 1)
+            await bot.close()
+            await asyncio.gather(task, return_exceptions=True)
+            self.assertTrue(task.cancelled())
+            self.assertFalse(bot._script_tasks)
+            channel.send.assert_awaited_once_with("Your answer?")
+        finally:
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            if not bot.is_closed():
+                await bot.close()
+
     async def test_role_name_mentions_require_a_complete_name_boundary(self):
         tmp_path = Path(tempfile.mkdtemp())
         owner_id = 123

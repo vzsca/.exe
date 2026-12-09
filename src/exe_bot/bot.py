@@ -53,11 +53,23 @@ class ExeBot(commands.Bot):
         super().__init__(command_prefix="!", intents=intents, help_command=None)
         self.settings = settings
         self.db = Database(settings.database_path)
+        # Keep references to active command tasks so shutdown can cancel scripts
+        # that are waiting for user input or a Discord API response.
+        self._script_tasks: set[asyncio.Task] = set()
 
     async def setup_hook(self) -> None:
         log.info(".exe scripting bot is starting")
 
     async def close(self) -> None:
+        current_task = asyncio.current_task()
+        active_tasks = [
+            task for task in self._script_tasks
+            if task is not current_task and not task.done()
+        ]
+        for task in active_tasks:
+            task.cancel()
+        if active_tasks:
+            await asyncio.gather(*active_tasks, return_exceptions=True)
         try:
             await super().close()
         finally:
@@ -734,10 +746,15 @@ def build_bot(settings: Settings) -> ExeBot:
         # No await occurs between the checks and insertion, so this reservation
         # is atomic with respect to other asyncio tasks on the event loop.
         active_script_users.add(user_id)
+        current_task = asyncio.current_task()
+        if current_task is not None:
+            bot._script_tasks.add(current_task)
         try:
             return await _run_source(ctx, source)
         finally:
             active_script_users.discard(user_id)
+            if current_task is not None:
+                bot._script_tasks.discard(current_task)
 
     @bot.command(name="exe")
     async def exe_command(ctx: commands.Context, *, script: str = "") -> None:
