@@ -637,12 +637,8 @@ def build_bot(settings: Settings) -> ExeBot:
                     "Split the work across multiple executions or raise MAX_SCRIPT_MESSAGES in the bot configuration."
                 )
             current_action["remote_in_flight"] = True
-            try:
-                await destination.send(content, **kwargs)
-            except BaseException:
-                raise
-            else:
-                current_action["remote_in_flight"] = False
+            await destination.send(content, **kwargs)
+            current_action["remote_in_flight"] = False
             script_messages_sent += 1
 
         async def execute_actions(action_list: list[Instruction] = actions) -> None:
@@ -799,12 +795,8 @@ def build_bot(settings: Settings) -> ExeBot:
                                 resolved_arguments.append(argument)
                             action = DiscordAction(action.name, tuple(resolved_arguments), action.result_variable)
                             current_action["remote_in_flight"] = True
-                            try:
-                                action_result = await execute_discord_action(ctx, action)
-                            except BaseException:
-                                raise
-                            else:
-                                current_action["remote_in_flight"] = False
+                            action_result = await execute_discord_action(ctx, action)
+                            current_action["remote_in_flight"] = False
                             if action.result_variable and action_result is not None:
                                 runtime_variables[action.result_variable] = action_result
                         except discord.Forbidden as exc:
