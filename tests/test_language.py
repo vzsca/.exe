@@ -433,3 +433,17 @@ def test_create_category_result_requires_category_id_type():
         parse_script(
             'var category.role.id = None; set category = @create_category("Infos"); @send("ok");'
         )
+
+
+
+def test_nested_for_loop_expansion_is_bounded_during_parsing():
+    source = (
+        "for a in range(0, 10) { "
+        "for b in range(0, 10) { "
+        "for c in range(0, 10) { "
+        "for d in range(0, 10) { "
+        '@send("bounded"); '
+        "} } } }"
+    )
+    with pytest.raises(ScriptError, match="hard limit of 1000 actions"):
+        parse_script(source, max_actions=1000)

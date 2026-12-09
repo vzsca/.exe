@@ -82,6 +82,7 @@ _DISCORD_ACTIONS = {
 _ACTION_CALL = re.compile(r"^([a-z_]+)\((.*)\)$", re.IGNORECASE)
 _MAX_REPEAT = 10
 _MAX_DEPTH = 4
+_MAX_PARSED_ACTIONS = 1000
 
 
 
@@ -354,10 +355,14 @@ def _parse_body(
     """Parse multiple nested instructions while sharing the current variables."""
     statements = _split_statements(source)
     body: list[Instruction] = []
+    action_count = 0
     for nested_line, statement in statements:
         effective_line = line_number + nested_line if "§" in source else line_number
         parsed = _parse_one(statement, effective_line, variables, depth)
         body.extend(parsed)
+        action_count += sum(_count_actions(instruction) for instruction in parsed)
+        if action_count > _MAX_PARSED_ACTIONS:
+            raise ScriptError(f"Script exceeds the hard limit of {_MAX_PARSED_ACTIONS} actions")
         for instruction in parsed:
             if isinstance(instruction, SetVariable):
                 variables[instruction.name] = instruction.value
@@ -619,6 +624,7 @@ def _parse_one(
         if stop - start > _MAX_REPEAT:
             raise ScriptError(f"Line {line_number}: range is limited to {_MAX_REPEAT} iterations")
         expanded: list[Instruction] = []
+        expanded_action_count = 0
         original = variables.get(loop_name, None)
         had_original = loop_name in variables
         for loop_value in range(start, stop):
@@ -627,6 +633,9 @@ def _parse_one(
             if not loop_body:
                 raise ScriptError(f"Line {line_number}: for body cannot be empty")
             expanded.extend(loop_body)
+            expanded_action_count += sum(_count_actions(instruction) for instruction in loop_body)
+            if expanded_action_count > _MAX_PARSED_ACTIONS:
+                raise ScriptError(f"Script exceeds the hard limit of {_MAX_PARSED_ACTIONS} actions")
         if had_original:
             variables[loop_name] = original
         else:
@@ -640,6 +649,7 @@ def _parse_one(
         if not 1 <= count <= _MAX_REPEAT:
             raise ScriptError(f"Line {line_number}: repeat count must be between 1 and {_MAX_REPEAT}")
         expanded: list[Instruction] = []
+        expanded_action_count = 0
         original = variables.get(loop_name, None)
         had_original = loop_name in variables
         for loop_value in range(1, count + 1):
@@ -648,6 +658,9 @@ def _parse_one(
             if not loop_body:
                 raise ScriptError(f"Line {line_number}: repeat body cannot be empty")
             expanded.extend(loop_body)
+            expanded_action_count += sum(_count_actions(instruction) for instruction in loop_body)
+            if expanded_action_count > _MAX_PARSED_ACTIONS:
+                raise ScriptError(f"Script exceeds the hard limit of {_MAX_PARSED_ACTIONS} actions")
         if had_original:
             variables[loop_name] = original
         else:
