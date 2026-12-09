@@ -95,7 +95,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             try:
                 await bot.get_command("exe").callback(
                     ctx,
-                    script='v(answer, input("Continue?")); @send("must not send");',
+                    script='var answer.input{str, "Continue?"} = ""; @send("must not send");',
                 )
                 self.assertIn("permission to run scripts was revoked", ctx.reply.await_args.args[0])
                 ctx.channel.send.assert_not_awaited()
