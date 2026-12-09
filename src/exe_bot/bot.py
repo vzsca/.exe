@@ -907,6 +907,16 @@ def build_bot(settings: Settings) -> ExeBot:
 
     async def run_source(ctx: commands.Context, source: str) -> bool:
         user_id = ctx.author.id
+        # Revalidate immediately before reserving an execution slot. Saved-script
+        # lookup and other awaited work may have occurred since command entry.
+        if not is_owner(user_id, settings):
+            authorized = await asyncio.to_thread(bot.db.is_whitelisted, user_id)
+            if not authorized:
+                await ctx.reply(
+                    "Access denied: your permission to run scripts has been revoked.",
+                    mention_author=False,
+                )
+                return False
         if user_id in active_script_users:
             await ctx.reply(
                 "You already have a script running. Wait for it to finish before starting another.",
