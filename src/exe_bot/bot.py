@@ -38,6 +38,13 @@ _CREATE_RE = re.compile(r"^create\s+([A-Za-z][A-Za-z0-9_-]{0,31})\s*::\s*(.+)$",
 _NAME_COMMAND_RE = re.compile(r"^(run|delete)\s+([A-Za-z][A-Za-z0-9_-]{0,31})$", re.IGNORECASE)
 
 
+def _discord_snowflake(raw: str) -> int:
+    """Parse a Discord ID without allowing oversized decimal conversions."""
+    if not re.fullmatch(r"\d{1,20}", str(raw)):
+        raise ScriptError("Discord IDs must contain between 1 and 20 decimal digits.")
+    return int(raw)
+
+
 def _ensure_actor_can_manage_member(actor: discord.Member, guild: discord.Guild, member: discord.Member) -> None:
     """Enforce Discord's member hierarchy for role changes performed by the bot."""
     if guild.owner_id != actor.id and member.top_role >= actor.top_role:
@@ -258,7 +265,7 @@ def build_bot(settings: Settings) -> ExeBot:
             match = _USER_ID.fullmatch(str(raw))
             if match is None:
                 raise ScriptError("Use a Discord ID or member mention for this target.")
-            return int(match.group(1) or match.group(2))
+            return _discord_snowflake(match.group(1) or match.group(2))
 
         reason = str(args[1]) if len(args) > 1 else f".exe script by {actor} ({actor.id})"
         if name in {"ban", "unban", "kick", "timeout", "untimeout"} and len(reason) > 512:
@@ -271,7 +278,7 @@ def build_bot(settings: Settings) -> ExeBot:
             role_id = role_mention.group(1) if role_mention else (
                 at_role_id.group(1) if at_role_id else raw_role
             )
-            role = guild.get_role(int(role_id)) if role_id.isdigit() else discord.utils.get(guild.roles, name=raw_role)
+            role = guild.get_role(_discord_snowflake(role_id)) if role_id.isdigit() else discord.utils.get(guild.roles, name=raw_role)
             if role is None:
                 raise ScriptError("Could not find that role by ID or exact name.")
             try:
@@ -411,7 +418,7 @@ def build_bot(settings: Settings) -> ExeBot:
             return f"@{created_role.id}"
         elif name == "delete_role":
             raw = str(args[0])
-            role = guild.get_role(int(raw)) if raw.isdigit() else discord.utils.get(guild.roles, name=raw)
+            role = guild.get_role(_discord_snowflake(raw)) if raw.isdigit() else discord.utils.get(guild.roles, name=raw)
             if role is None:
                 raise ScriptError("Could not find that role by ID or exact name.")
             if role.is_default() or role >= bot_member.top_role or (guild.owner_id != actor.id and role >= actor.top_role):
@@ -458,7 +465,7 @@ def build_bot(settings: Settings) -> ExeBot:
                     if target_name == "@everyone":
                         target = guild.default_role
                     elif target_name.isdigit():
-                        target = guild.get_role(int(target_name))
+                        target = guild.get_role(_discord_snowflake(target_name))
                     else:
                         target = discord.utils.get(guild.roles, name=target_name)
                     if target is None:
@@ -480,7 +487,7 @@ def build_bot(settings: Settings) -> ExeBot:
             category = None
             if len(args) >= 2 and str(args[1]).strip():
                 raw_category = str(args[1]).strip()
-                category = guild.get_channel(int(raw_category)) if raw_category.isdigit() else discord.utils.get(
+                category = guild.get_channel(_discord_snowflake(raw_category)) if raw_category.isdigit() else discord.utils.get(
                     guild.categories, name=raw_category
                 )
                 if not isinstance(category, discord.CategoryChannel):
@@ -493,7 +500,7 @@ def build_bot(settings: Settings) -> ExeBot:
                                 channel for channel in channels
                                 if isinstance(channel, discord.CategoryChannel)
                                 and (
-                                    channel.id == int(raw_category)
+                                    channel.id == _discord_snowflake(raw_category)
                                     if raw_category.isdigit()
                                     else channel.name == raw_category
                                 )
@@ -552,7 +559,7 @@ def build_bot(settings: Settings) -> ExeBot:
                     if target_name == "@everyone":
                         target = guild.default_role
                     elif target_name.isdigit():
-                        target = guild.get_role(int(target_name))
+                        target = guild.get_role(_discord_snowflake(target_name))
                     else:
                         target = discord.utils.get(guild.roles, name=target_name)
                     if target is None:
@@ -579,7 +586,7 @@ def build_bot(settings: Settings) -> ExeBot:
             return str(created_channel.id)
         elif name == "delete_channel":
             raw = str(args[0])
-            channel = guild.get_channel(int(raw)) if raw.isdigit() else discord.utils.get(guild.text_channels, name=raw)
+            channel = guild.get_channel(_discord_snowflake(raw)) if raw.isdigit() else discord.utils.get(guild.text_channels, name=raw)
             if channel is None:
                 raise ScriptError("Could not find that text channel by ID or exact name.")
             if not isinstance(channel, discord.TextChannel):
@@ -691,7 +698,7 @@ def build_bot(settings: Settings) -> ExeBot:
                             if ctx.guild is None:
                                 raise ScriptError("Target-channel sends only work inside a server.")
                             raw_target = action.channel.removeprefix("#")
-                            target = (ctx.guild.get_channel(int(raw_target)) if raw_target.isdigit()
+                            target = (ctx.guild.get_channel(_discord_snowflake(raw_target)) if raw_target.isdigit()
                                       else discord.utils.get(ctx.guild.text_channels, name=raw_target))
                             if not isinstance(target, discord.TextChannel):
                                 raise ScriptError("Could not find the target text channel by ID or exact name.")
@@ -748,7 +755,7 @@ def build_bot(settings: Settings) -> ExeBot:
                             # Numeric IDs are accepted as explicit role references.
                             role_id_pattern = re.compile(r"(?<!\w)@([0-9]{15,22})(?!\d)")
                             def replace_role_id(match: re.Match[str]) -> str:
-                                role = ctx.guild.get_role(int(match.group(1)))
+                                role = ctx.guild.get_role(_discord_snowflake(match.group(1)))
                                 if role is None:
                                     return match.group(0)
                                 if not getattr(role, "mentionable", False):
@@ -775,7 +782,7 @@ def build_bot(settings: Settings) -> ExeBot:
                                 raise ScriptError("Channel mentions only work inside a server.")
                             channel_id_pattern = re.compile(r"(?<!\w)#([0-9]{15,22})(?!\d)")
                             def replace_channel_id(match: re.Match[str]) -> str:
-                                channel_obj = ctx.guild.get_channel(int(match.group(1)))
+                                channel_obj = ctx.guild.get_channel(_discord_snowflake(match.group(1)))
                                 if channel_obj is None:
                                     return match.group(0)
                                 return channel_obj.mention
