@@ -43,6 +43,41 @@ def make_context(owner_id: int, roles: list[FakeRole]):
 
 
 class DiscordIntegrationTests(IsolatedAsyncioTestCase):
+    def test_clear_requires_actor_read_message_history(self):
+        from exe_bot.bot import _ensure_clear_history_permissions, ScriptError
+
+        actor = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(read_message_history=False)
+        )
+        bot_member = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(read_message_history=True)
+        )
+        with self.assertRaisesRegex(ScriptError, "You need.*Read Message History"):
+            _ensure_clear_history_permissions(actor, bot_member, object())
+
+    def test_clear_requires_bot_read_message_history(self):
+        from exe_bot.bot import _ensure_clear_history_permissions, ScriptError
+
+        actor = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(read_message_history=True)
+        )
+        bot_member = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(read_message_history=False)
+        )
+        with self.assertRaisesRegex(ScriptError, "bot needs.*Read Message History"):
+            _ensure_clear_history_permissions(actor, bot_member, object())
+
+    def test_clear_allows_both_parties_with_read_message_history(self):
+        from exe_bot.bot import _ensure_clear_history_permissions
+
+        actor = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(read_message_history=True)
+        )
+        bot_member = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(read_message_history=True)
+        )
+        _ensure_clear_history_permissions(actor, bot_member, object())
+
     def test_channel_deletion_requires_actor_manage_channels_in_target(self):
         from exe_bot.bot import _ensure_channel_manage_permissions, ScriptError
 
