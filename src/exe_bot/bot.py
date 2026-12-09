@@ -62,6 +62,22 @@ def _ensure_channel_manage_permissions(
         )
 
 
+def _ensure_clear_history_permissions(
+    actor: discord.Member,
+    bot_member: discord.Member,
+    channel: discord.abc.GuildChannel,
+) -> None:
+    """Require history access for both parties because purge reads channel history."""
+    if not actor.permissions_in(channel).read_message_history:
+        raise ScriptError(
+            "You need the Discord 'Read Message History' permission in this channel to clear messages."
+        )
+    if not bot_member.permissions_in(channel).read_message_history:
+        raise ScriptError(
+            "The bot needs the Discord 'Read Message History' permission in this channel to clear messages."
+        )
+
+
 def _strip_fence(source: str) -> str:
     cleaned = source.strip()
     if cleaned.startswith("```") and cleaned.endswith("```"):
@@ -180,6 +196,8 @@ def build_bot(settings: Settings) -> ExeBot:
                 raise ScriptError(
                     f"The bot needs the Discord '{required.replace('_', ' ').title()}' permission in this channel."
                 )
+            if name == "clear":
+                _ensure_clear_history_permissions(actor, bot_member, ctx.channel)
         else:
             if not (actor_permissions.administrator or getattr(actor_permissions, required, False)):
                 raise ScriptError(f"You need the Discord '{required.replace('_', ' ').title()}' permission.")
