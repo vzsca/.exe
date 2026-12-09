@@ -4,8 +4,8 @@ from exe_bot.storage import Database, StorageError
 
 
 @pytest.fixture
-def database(database):
-    db = database
+def database(tmp_path):
+    db = Database(str(tmp_path / "exe.sqlite3"))
     yield db
     db.close()
 
@@ -52,10 +52,10 @@ def test_empty_script_is_rejected(database):
         db.save_script(100, "empty", "   ")
 
 
-def test_connection_is_reused_and_usable_from_worker_threads(tmp_path):
+def test_connection_is_reused_and_usable_from_worker_threads(database):
     import threading
 
-    db = Database(str(tmp_path / "exe.sqlite3"))
+    db = database
     connection = db._connection
     db.add_whitelist(1, 2)
     assert db._connection is connection
@@ -86,4 +86,3 @@ def test_failed_write_is_rolled_back(database):
 def test_wal_mode_enabled_on_file_database(database):
     db = database
     assert db._connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-    db.close()
