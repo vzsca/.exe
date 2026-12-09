@@ -11,6 +11,16 @@ from typing import Iterator
 
 
 _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
+_SQLITE_MAX_INTEGER = (1 << 63) - 1
+
+
+def _validate_discord_id(value: int, *, field: str = "Discord user ID") -> int:
+    """Validate IDs before they reach SQLite's signed 64-bit INTEGER binding."""
+    if type(value) is not int or not 0 < value <= _SQLITE_MAX_INTEGER:
+        raise StorageError(
+            f"{field} must be a positive integer no greater than {_SQLITE_MAX_INTEGER}."
+        )
+    return value
 
 
 def _fsync_directory(directory: Path) -> None:
@@ -178,8 +188,8 @@ class Database:
         return name
 
     def add_whitelist(self, user_id: int, added_by: int) -> bool:
-        if user_id <= 0 or added_by <= 0:
-            raise StorageError("Discord user IDs must be positive integers.")
+        _validate_discord_id(user_id)
+        _validate_discord_id(added_by, field="Added-by Discord user ID")
         with self._connect() as db:
             cursor = db.execute(
                 "INSERT OR IGNORE INTO whitelist (user_id, added_by) VALUES (?, ?)",
@@ -188,6 +198,7 @@ class Database:
             return cursor.rowcount == 1
 
     def remove_whitelist(self, user_id: int) -> bool:
+        _validate_discord_id(user_id)
         with self._connect() as db:
             cursor = db.execute("DELETE FROM whitelist WHERE user_id = ?", (user_id,))
             return cursor.rowcount == 1
@@ -198,6 +209,7 @@ class Database:
             return [int(row["user_id"]) for row in rows]
 
     def is_whitelisted(self, user_id: int) -> bool:
+        _validate_discord_id(user_id)
         with self._connect() as db:
             row = db.execute(
                 "SELECT 1 FROM whitelist WHERE user_id = ?",
@@ -207,8 +219,7 @@ class Database:
 
     def save_script(self, owner_id: int, name: str, source: str) -> None:
         self._validate_name(name)
-        if owner_id <= 0:
-            raise StorageError("Owner ID must be a positive integer.")
+        _validate_discord_id(owner_id, field="Owner Discord user ID")
         if not source.strip() or len(source) > 8000:
             raise StorageError("Script must contain between 1 and 8000 characters.")
         with self._connect() as db:
@@ -224,6 +235,7 @@ class Database:
             )
 
     def get_script(self, owner_id: int, name: str) -> str | None:
+        _validate_discord_id(owner_id, field="Owner Discord user ID")
         self._validate_name(name)
         with self._connect() as db:
             row = db.execute(
@@ -233,6 +245,7 @@ class Database:
             return str(row["source"]) if row else None
 
     def list_scripts(self, owner_id: int) -> list[str]:
+        _validate_discord_id(owner_id, field="Owner Discord user ID")
         with self._connect() as db:
             rows = db.execute(
                 "SELECT name FROM scripts WHERE owner_id = ? ORDER BY name",
@@ -241,6 +254,7 @@ class Database:
             return [str(row["name"]) for row in rows]
 
     def delete_script(self, owner_id: int, name: str) -> bool:
+        _validate_discord_id(owner_id, field="Owner Discord user ID")
         self._validate_name(name)
         with self._connect() as db:
             cursor = db.execute(
