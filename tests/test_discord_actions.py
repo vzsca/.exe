@@ -282,6 +282,72 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_moderation_rejects_member_at_or_above_actor_hierarchy(self):
+        with TemporaryDirectory() as directory:
+            ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.kick_members = True
+            ctx.guild.me.guild_permissions.kick_members = True
+            target.top_role = ctx.author.top_role
+            target.kick = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@kick("456", "audit reason");'
+                    )
+                    self.assertIn("role hierarchy", ctx.reply.await_args.args[0])
+                    target.kick.assert_not_awaited()
+                finally:
+                    await bot.close()
+
+    async def test_moderation_rejects_member_at_or_above_bot_hierarchy(self):
+        with TemporaryDirectory() as directory:
+            ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.kick_members = True
+            ctx.guild.me.guild_permissions.kick_members = True
+            ctx.guild.owner_id = ctx.author.id
+            target.top_role = ctx.guild.me.top_role
+            target.kick = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@kick("456", "audit reason");'
+                    )
+                    self.assertIn("bot's role must be higher", ctx.reply.await_args.args[0])
+                    target.kick.assert_not_awaited()
+                finally:
+                    await bot.close()
+
+    async def test_kick_passes_custom_reason_to_discord_audit_log(self):
+        with TemporaryDirectory() as directory:
+            ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.kick_members = True
+            ctx.guild.me.guild_permissions.kick_members = True
+            target.kick = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@kick("456", "Repeated spam");'
+                    )
+                    target.kick.assert_awaited_once_with(reason="Repeated spam")
+                finally:
+                    await bot.close()
+
+    async def test_timeout_rejects_duration_above_discord_limit(self):
+        with TemporaryDirectory() as directory:
+            ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.moderate_members = True
+            ctx.guild.me.guild_permissions.moderate_members = True
+            target.timeout = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@timeout("456", 40321);'
+                    )
+                    self.assertIn("1 to 40320 minutes", ctx.reply.await_args.args[0])
+                    target.timeout.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_role_hierarchy_rejects_role_at_or_above_bot(self):
         with TemporaryDirectory() as directory:
             ctx, target, bot = make_context(
