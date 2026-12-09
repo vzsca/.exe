@@ -1,9 +1,11 @@
 """Small SQLite persistence layer for user scripts, events, and access control."""
 
 from contextlib import contextmanager
+import os
 from pathlib import Path
 import re
 import sqlite3
+import tempfile
 import threading
 from typing import Iterator
 
@@ -35,6 +37,49 @@ class Database:
     def close(self) -> None:
         with self._lock:
             self._connection.close()
+
+    def backup(self, destination: str | Path) -> Path:
+        """Create an atomic, consistent SQLite snapshot, including active WAL data."""
+        target = Path(destination).expanduser()
+        if not str(destination).strip() or target.name in {"", ".", ".."}:
+            raise StorageError("Backup destination must be a file path.")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if self.path != ":memory:" and target.resolve() == Path(self.path).expanduser().resolve():
+            raise StorageError("Backup destination must not be the live database file.")
+        if target.exists() and target.is_dir():
+            raise StorageError("Backup destination must be a file, not a directory.")
+
+        temporary_path: Path | None = None
+        with self._lock:
+            try:
+                # Create the temporary file beside the destination so os.replace
+                # is atomic and never exposes a partially written backup.
+                with tempfile.NamedTemporaryFile(
+                    prefix=f".{target.name}.", suffix=".tmp",
+                    dir=target.parent, delete=False,
+                ) as temporary:
+                    temporary_path = Path(temporary.name)
+
+                backup_db = sqlite3.connect(str(temporary_path), timeout=5.0)
+                try:
+                    self._connection.backup(backup_db)
+                    integrity = backup_db.execute("PRAGMA integrity_check").fetchone()
+                    if integrity is None or integrity[0] != "ok":
+                        raise sqlite3.DatabaseError("backup integrity check failed")
+                finally:
+                    backup_db.close()
+
+                os.replace(temporary_path, target)
+                temporary_path = None
+                return target
+            except (OSError, sqlite3.Error) as exc:
+                raise StorageError(f"Could not create SQLite backup: {exc}") from exc
+            finally:
+                if temporary_path is not None:
+                    try:
+                        temporary_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
