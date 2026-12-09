@@ -139,11 +139,19 @@ def _eval_expression(node: ast.AST, variables: dict[str, object]) -> object:
     if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:
         left = _eval_expression(node.left, variables)
         right = _eval_expression(node.right, variables)
-        if isinstance(node.op, ast.Mult) and (
-            (isinstance(left, (str, list, tuple)) and isinstance(right, int) and right > 1000)
-            or (isinstance(right, (str, list, tuple)) and isinstance(left, int) and left > 1000)
-        ):
-            raise ValueError("repetition result is too large")
+        if isinstance(node.op, ast.Mult):
+            # Reject oversized sequence repetition before allocating the result.
+            # Checking only the multiplier misses large inputs repeated a modest
+            # number of times (for example, a 100-item list multiplied by 1000).
+            for sequence, multiplier in ((left, right), (right, left)):
+                if (
+                    isinstance(sequence, (str, list, tuple))
+                    and isinstance(multiplier, int)
+                    and not isinstance(multiplier, bool)
+                    and multiplier > 0
+                    and len(sequence) * multiplier > 1800
+                ):
+                    raise ValueError("repetition result is too large")
         result = _ALLOWED_BINOPS[type(node.op)](left, right)
         # Enforce the integer bound after every operation, not only once at
         # the root. Otherwise nested multiplication can construct enormous
