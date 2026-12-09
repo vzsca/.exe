@@ -30,6 +30,7 @@ HELP_TEXT = "\n".join([
     'Channels: @create_channel("name"); @delete_channel(id_or_exact_name); @slowmode(seconds); @clear(count);',
     'Messages: @send("message"); @send("message", "#channel");',
     'Compact syntax and native calls without @ are not supported. Only whitelisted users may run scripts; Discord permissions and role hierarchy still apply.',
+    'Script control: !exe cancel stops your currently running script.',
     'Owner commands: !exe admin add @user, !exe admin remove @user, !exe admin list, !exe admin backup.'
 ])
 _USER_ID = re.compile(r"^(?:<@!?(\d+)>|(\d+))$")
@@ -510,6 +511,7 @@ def build_bot(settings: Settings) -> ExeBot:
     # consume all bot workers with long-running scripts.
     max_concurrent_scripts = 3
     active_script_users: set[int] = set()
+    active_script_tasks: dict[int, asyncio.Task] = {}
 
     async def _run_source(ctx: commands.Context, source: str) -> bool:
         try:
@@ -764,12 +766,15 @@ def build_bot(settings: Settings) -> ExeBot:
         current_task = asyncio.current_task()
         if current_task is not None:
             bot._script_tasks.add(current_task)
+            active_script_tasks[user_id] = current_task
         try:
             return await _run_source(ctx, source)
         finally:
             active_script_users.discard(user_id)
             if current_task is not None:
                 bot._script_tasks.discard(current_task)
+                if active_script_tasks.get(user_id) is current_task:
+                    active_script_tasks.pop(user_id, None)
 
     @bot.command(name="exe")
     async def exe_command(ctx: commands.Context, *, script: str = "") -> None:
@@ -858,6 +863,17 @@ def build_bot(settings: Settings) -> ExeBot:
                 "Access denied: you are not allowed to use .exe scripts.",
                 mention_author=False,
             )
+            return
+
+        if cleaned.lower() == "cancel":
+            running_task = active_script_tasks.get(ctx.author.id)
+            if running_task is None or running_task.done():
+                await ctx.reply("You do not have a running script to cancel.", mention_author=False)
+                return
+            running_task.cancel()
+            # Wait for cancellation cleanup to release the execution slot.
+            await asyncio.gather(running_task, return_exceptions=True)
+            await ctx.reply("Your running script was cancelled.", mention_author=False)
             return
 
         # Creation stores a validated script; it does not execute it.
