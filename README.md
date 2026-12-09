@@ -49,6 +49,20 @@ Enable **Message Content Intent** in the Discord Developer Portal. **Server Memb
 
 The Docker image runs `python -m exe_bot` in the foreground as a non-root user. SQLite data is stored at `/data/exe.sqlite3` on the persistent named volume managed by Noscape Launcher. Logs are emitted to stdout/stderr and collected by Docker.
 
+The storage layer exposes `Database.backup(destination)`, which uses SQLite's online backup API to create an integrity-checked snapshot while the bot is running. It includes committed data still present in the WAL and atomically replaces the destination only after the snapshot is complete. Keep backups outside the live database path and copy them off the host/volume for disaster recovery. The backup contains saved scripts and whitelist data, so protect it like the live database.
+
+Example from a maintenance script:
+
+```python
+from exe_bot.storage import Database
+
+db = Database("/data/exe.sqlite3")
+try:
+    db.backup("/data/backups/exe-backup.sqlite3")
+finally:
+    db.close()
+```
+
 The launcher manifest is `noscape-manifest.json`; copy it into the Core's configured manifest directory. The image is published as `ghcr.io/vzsca/exe:<version>` from versioned releases.
 
 ## Installation
