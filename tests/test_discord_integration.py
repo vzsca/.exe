@@ -91,3 +91,45 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
             channel.send.assert_awaited_once()
         finally:
             await bot.close()
+
+
+    async def test_owner_can_create_online_database_backup(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id = 123
+        ctx, _, replies, _ = make_context(owner_id, [])
+        bot = build_bot(
+            Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3"))
+        )
+        try:
+            bot.db.add_whitelist(456, owner_id)
+            bot.db.save_script(owner_id, "welcome", '@send("hello");')
+
+            await bot.get_command("exe").callback(ctx, script="admin backup")
+
+            backups = list((tmp_path / "backups").glob("*.sqlite3"))
+            self.assertEqual(len(backups), 1)
+            self.assertTrue(replies and "SQLite backup created" in replies[-1])
+
+            from exe_bot.storage import Database
+            restored = Database(str(backups[0]))
+            try:
+                self.assertTrue(restored.is_whitelisted(456))
+                self.assertEqual(restored.get_script(owner_id, "welcome"), '@send("hello");')
+            finally:
+                restored.close()
+        finally:
+            await bot.close()
+
+    async def test_non_owner_cannot_create_database_backup(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id, guest_id = 123, 456
+        ctx, _, replies, _ = make_context(guest_id, [])
+        bot = build_bot(
+            Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3"))
+        )
+        try:
+            await bot.get_command("exe").callback(ctx, script="admin backup")
+            self.assertTrue(replies and "Access denied" in replies[-1])
+            self.assertFalse((tmp_path / "backups").exists())
+        finally:
+            await bot.close()
