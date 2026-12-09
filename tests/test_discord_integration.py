@@ -280,7 +280,7 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
             await bot.get_command("exe").callback(ctx, script="cancel")
             self.assertTrue(script_task.cancelled())
             self.assertTrue(replies and "cancelled" in replies[-1].lower())
-            self.assertIn("0 action(s) completed", replies[-1])
+            self.assertNotIn("completed before", replies[-1])
             self.assertIn("send", replies[-1])
             self.assertIn("may or may not have been applied", replies[-1])
             self.assertIn("before retrying", replies[-1])
