@@ -135,7 +135,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             )
             ctx.guild.me.permissions_in = lambda channel: SimpleNamespace(send_messages=True)
             with patch("exe_bot.bot.discord.Member", FakeMember), patch(
-                "exe_bot.bot.discord.TextChannel", type("FakeTextChannel", (), {})
+                "exe_bot.bot.discord.TextChannel", FakeTextChannel
             ):
                 try:
                     await bot.get_command("exe").callback(
