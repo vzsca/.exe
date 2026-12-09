@@ -95,9 +95,12 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
     async def test_send_to_target_channel_rejects_channel_actor_cannot_view(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
-            target_channel = SimpleNamespace(
-                id=444, name="private", send=AsyncMock(), mention="#private"
-            )
+            FakeTextChannel = type("FakeTextChannel", (), {})
+            target_channel = FakeTextChannel()
+            target_channel.id = 444
+            target_channel.name = "private"
+            target_channel.send = AsyncMock()
+            target_channel.mention = "#private"
             ctx.guild.text_channels = [target_channel]
             ctx.guild.get_channel = lambda channel_id: target_channel if channel_id == 444 else None
             ctx.author.permissions_in = lambda channel: SimpleNamespace(
@@ -105,7 +108,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             )
             ctx.guild.me.permissions_in = lambda channel: SimpleNamespace(send_messages=True)
             with patch("exe_bot.bot.discord.Member", FakeMember), patch(
-                "exe_bot.bot.discord.TextChannel", type("FakeTextChannel", (), {})
+                "exe_bot.bot.discord.TextChannel", FakeTextChannel
             ):
                 try:
                     await bot.get_command("exe").callback(
@@ -119,9 +122,12 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
     async def test_send_to_target_channel_requires_actor_send_permission(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
-            target_channel = SimpleNamespace(
-                id=444, name="readonly", send=AsyncMock(), mention="#readonly"
-            )
+            FakeTextChannel = type("FakeTextChannel", (), {})
+            target_channel = FakeTextChannel()
+            target_channel.id = 444
+            target_channel.name = "readonly"
+            target_channel.send = AsyncMock()
+            target_channel.mention = "#readonly"
             ctx.guild.text_channels = [target_channel]
             ctx.guild.get_channel = lambda channel_id: target_channel if channel_id == 444 else None
             ctx.author.permissions_in = lambda channel: SimpleNamespace(
