@@ -527,6 +527,18 @@ def build_bot(settings: Settings) -> ExeBot:
         log.info(".exe script parsed: %d actions (channel=%s actor=%s timeout=%ss)",
                  len(actions), ctx.channel.id, ctx.author.id, settings.script_timeout_seconds)
 
+        script_messages_sent = 0
+
+        async def send_script_message(destination, content: str, **kwargs) -> None:
+            nonlocal script_messages_sent
+            if script_messages_sent >= settings.max_script_messages:
+                raise ScriptError(
+                    f"This script reached its message limit ({settings.max_script_messages}). "
+                    "Split the work across multiple executions or raise MAX_SCRIPT_MESSAGES in the bot configuration."
+                )
+            await destination.send(content, **kwargs)
+            script_messages_sent += 1
+
         async def execute_actions(action_list: list[Instruction] = actions) -> None:
             for index, action in enumerate(action_list, start=1):
                 action_name = (
@@ -557,7 +569,7 @@ def build_bot(settings: Settings) -> ExeBot:
                         branch = action.body if matched else action.else_body
                         await execute_actions(expand_actions(list(branch)))
                     elif isinstance(action, InputVariable):
-                        await ctx.channel.send(action.question)
+                        await send_script_message(ctx.channel, action.question)
                         def check(message: discord.Message) -> bool:
                             return message.author.id == ctx.author.id and message.channel.id == ctx.channel.id and not message.author.bot
                         try:
@@ -664,7 +676,8 @@ def build_bot(settings: Settings) -> ExeBot:
                                     return match.group(0)
                                 return channel_obj.mention
                             content = channel_id_pattern.sub(replace_channel_id, content)
-                        await target.send(
+                        await send_script_message(
+                            target,
                             content,
                             allowed_mentions=discord.AllowedMentions(
                                 everyone=False, users=False, roles=allowed_roles, replied_user=False
