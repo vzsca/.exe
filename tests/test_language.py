@@ -501,3 +501,21 @@ def test_memory_error_during_expression_parsing_is_normalized(monkeypatch):
     monkeypatch.setattr(language.ast, "parse", raise_memory_error)
     with pytest.raises(ValueError, match="simulated allocation failure"):
         _safe_expression("1 + 1", {})
+
+
+def test_fstring_ast_recursion_error_becomes_script_error(monkeypatch):
+    def raise_recursion_error(*_args, **_kwargs):
+        raise RecursionError("parser recursion limit reached")
+
+    monkeypatch.setattr(language.ast, "parse", raise_recursion_error)
+    with pytest.raises(ScriptError, match="invalid f-string"):
+        parse_script('@send(f"hello {value}");')
+
+
+def test_fstring_native_argument_recursion_error_becomes_script_error(monkeypatch):
+    def raise_recursion_error(_source):
+        raise RecursionError("literal parser recursion limit reached")
+
+    monkeypatch.setattr(language.ast, "literal_eval", raise_recursion_error)
+    with pytest.raises(ScriptError, match="arguments in f-strings must be quoted text"):
+        language._parse_fstring_discord_action('create_role("safe")', 1, {})
