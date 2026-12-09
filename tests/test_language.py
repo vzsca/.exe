@@ -195,6 +195,22 @@ def test_dictionary_literal_does_not_break_following_block():
 
 
 
+def test_variables_changed_in_conditional_branches_are_deferred_afterward():
+    program = parse_script(
+        'var decision.bool = True; '
+        'var outcome.int = 0; '
+        'if (decision == True) { set outcome = 1; } '
+        'else { set outcome = 2; } '
+        'if (outcome == 1) { @send("one"); } '
+        'else { @send("other"); }'
+    )
+
+    later_condition = program[-1]
+    assert isinstance(later_condition, IfEquals)
+    assert later_condition.matched is None
+    assert later_condition.variable_name == "outcome"
+
+
 def test_condition_on_runtime_input_is_deferred_until_execution():
     program = parse_script(
         'var answer.input{str, "Type yes"} = ""; '
