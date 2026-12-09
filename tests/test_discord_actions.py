@@ -466,6 +466,46 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_create_channel_with_explicit_rules_preserves_private_category_acl(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.manage_channels = True
+            ctx.guild.me.guild_permissions.manage_channels = True
+            everyone = FakeRole(1, "@everyone", 0, default=True)
+            ctx.guild.default_role = everyone
+
+            class FakeCategoryChannel:
+                def __init__(self):
+                    self.id = 987
+                    self.name = "Private"
+                    self.overwrites = {
+                        everyone: discord.PermissionOverwrite(
+                            view_channel=False,
+                            send_messages=False,
+                        )
+                    }
+
+            category = FakeCategoryChannel()
+            ctx.guild.get_channel = lambda channel_id: category if channel_id == 987 else None
+            ctx.guild.categories = [category]
+            ctx.guild.create_text_channel = AsyncMock()
+
+            with patch("exe_bot.bot.discord.Member", FakeMember), patch(
+                "exe_bot.bot.discord.CategoryChannel", FakeCategoryChannel
+            ):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx,
+                        script='@create_channel("private-help", "987", "@everyone:read_message_history=deny");',
+                    )
+                    ctx.guild.create_text_channel.assert_awaited_once()
+                    applied = ctx.guild.create_text_channel.await_args.kwargs["overwrites"][everyone]
+                    self.assertFalse(applied.view_channel)
+                    self.assertFalse(applied.send_messages)
+                    self.assertFalse(applied.read_message_history)
+                finally:
+                    await bot.close()
+
     async def test_create_channel_rejects_unsafe_inherited_category_overwrite(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
