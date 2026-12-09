@@ -119,6 +119,7 @@ All commands use the ! prefix.
 | !exe create &lt;name&gt; :: &lt;script&gt; | Validate and save a named script without running it. |
 | !exe list | List your saved scripts. |
 | !exe run &lt;name&gt; | Run one of your saved scripts. |
+| !exe cancel | Cancel your currently running script. Only your own execution can be cancelled. |
 | !exe delete &lt;name&gt; | Delete one of your saved scripts. |
 | !exe admin add @user | Add a user to the execution whitelist (owner only). |
 | !exe admin remove @user | Remove a user from the execution whitelist (owner only). |
