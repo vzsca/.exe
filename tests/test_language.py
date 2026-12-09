@@ -500,4 +500,4 @@ def test_fstring_native_argument_recursion_error_becomes_script_error(monkeypatc
 
     monkeypatch.setattr(language.ast, "literal_eval", raise_recursion_error)
     with pytest.raises(ScriptError, match="arguments in f-strings must be quoted text"):
-        parse_script('@send(f"{@create_role(\\"safe\\")}");')
+        language._parse_fstring_discord_action('create_role("safe")', 1, {})
