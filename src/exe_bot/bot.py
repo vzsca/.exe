@@ -593,13 +593,14 @@ def build_bot(settings: Settings) -> ExeBot:
                                 pattern = re.compile(r"(?<![\w@])" + re.escape(token) + r"(?!\w)")
                                 if pattern.search(content):
                                     if not getattr(role, "mentionable", False):
+                                        actor_permissions = getattr(ctx.author, "guild_permissions", None)
                                         actor_can_mention = bool(
-                                            getattr(ctx.author.guild_permissions, "mention_everyone", False)
+                                            getattr(actor_permissions, "mention_everyone", False)
                                         )
                                         bot_member = ctx.guild.me
+                                        bot_permissions = getattr(bot_member, "guild_permissions", None)
                                         bot_can_mention = bool(
-                                            bot_member
-                                            and getattr(bot_member.guild_permissions, "mention_everyone", False)
+                                            getattr(bot_permissions, "mention_everyone", False)
                                         )
                                         if not actor_can_mention or not bot_can_mention:
                                             raise ScriptError(
