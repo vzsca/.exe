@@ -457,4 +457,4 @@ def test_recursive_literal_argument_failure_becomes_script_error(monkeypatch):
 
     monkeypatch.setattr(language.ast, "literal_eval", raise_recursion_error)
     with pytest.raises(ScriptError, match="arguments must be quoted text"):
-        parse_script('ban("123456789012345678", "reason"); @send("safe");')
+        parse_script('@ban("123456789012345678", "reason"); @send("safe");')
