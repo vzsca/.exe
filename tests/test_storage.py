@@ -214,6 +214,7 @@ def test_database_initialization_failure_closes_connection(tmp_path, monkeypatch
     monkeypatch.setattr(Database, "initialize", fail_initialize)
     with pytest.raises(RuntimeError, match="initialization failed"):
         Database(str(tmp_path / "broken.sqlite3"))
-    assert captured["connection"].execute("SELECT 1").fetchone()[0] == 1
-    captured["connection"].close()
+    import sqlite3
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        captured["connection"].execute("SELECT 1")
     monkeypatch.setattr(Database, "initialize", original_initialize)
