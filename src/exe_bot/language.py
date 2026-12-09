@@ -556,7 +556,7 @@ def _parse_fstring_discord_action(
             continue
         try:
             value = ast.literal_eval(part)
-        except (ValueError, SyntaxError) as exc:
+        except (ValueError, SyntaxError, RecursionError) as exc:
             raise ScriptError(
                 f"Line {line_number}: {action_name} arguments in f-strings must be quoted text, integers, or valid role permission flags"
             ) from exc
@@ -730,7 +730,7 @@ def _parse_one(
             protected_text, fstring_expressions = _protect_fstring_expressions(raw_text)
             try:
                 parsed = ast.parse(protected_text, mode="eval").body
-            except SyntaxError as exc:
+            except (SyntaxError, RecursionError) as exc:
                 raise ScriptError(f"Line {line_number}: invalid f-string") from exc
             if not isinstance(parsed, ast.JoinedStr):
                 raise ScriptError(f"Line {line_number}: f must prefix a quoted string")
