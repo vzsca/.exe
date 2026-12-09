@@ -6,6 +6,7 @@ from exe_bot.language import (
     IfEquals,
     ScriptError,
     SendMessage,
+    _normalize_indented_blocks,
     _safe_expression,
     expand_actions,
     parse_script,
@@ -233,6 +234,15 @@ def test_native_aliases_inside_message_strings_are_preserved():
     assert expand_actions(parse_script(source)) == [
         SendMessage("write @send( and mute( literally")
     ]
+
+
+def test_indented_block_nesting_is_bounded():
+    source = "\n".join(
+        ["    " * depth + "repeat 1:" for depth in range(6)]
+        + ["      " * 6 + '@send("safe");']
+    )
+    with pytest.raises(ScriptError, match="block nesting exceeds"):
+        _normalize_indented_blocks(source)
 
 
 def test_expression_ast_depth_is_bounded():
