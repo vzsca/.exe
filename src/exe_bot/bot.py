@@ -837,9 +837,8 @@ def build_bot(settings: Settings) -> ExeBot:
                 current_action["completed"], ctx.channel.id, ctx.author.id,
             )
             await ctx.reply(
-                "Script stopped: execution time limit reached. "
-                f"{current_action['completed']} action(s) completed before the timeout; "
-                "completed Discord changes cannot be rolled back automatically."
+                "Script stopped: execution time limit reached."
+                + _partial_execution_note(current_action["completed"])
                 + _uncertain_action_note(current_action),
                 mention_author=False,
             )
