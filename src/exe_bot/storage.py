@@ -87,6 +87,8 @@ class Database:
 
         temporary_path: Path | None = None
         with self._lock:
+            if self._closed:
+                raise StorageError("Database connection is closed.")
             try:
                 # Create the temporary file beside the destination so os.replace
                 # is atomic and never exposes a partially written backup.
