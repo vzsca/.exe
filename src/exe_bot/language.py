@@ -429,6 +429,11 @@ def _parse_discord_action(statement: str, line_number: int, variables: dict[str,
     arguments: list[str | int] = []
     for part in parts:
         if re.fullmatch(r"\d+", part):
+            # Discord snowflakes fit within 20 decimal digits. Reject longer
+            # literals before int() so Python's conversion limit cannot leak
+            # an unexpected ValueError out of the parser.
+            if len(part) > 20:
+                raise ScriptError(f"Line {line_number}: integer arguments must be 20 digits or fewer")
             value: str | int = int(part)
         elif re.fullmatch(_NAME, part) and part in variables:
             value = variables[part]
