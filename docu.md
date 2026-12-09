@@ -271,6 +271,8 @@ var help_channel.channel.id = None;
 set help_channel = @create_channel("help", support);
 ```
 
+When a channel is created in a category, its permission overwrites are inherited. Explicit channel overwrites modify the matching inherited rules without removing unrelated category restrictions. The final set of allowed permissions must not grant the caller a permission they do not already hold (unless they are a server administrator).
+
 ### Permission overwrites
 
 General format:

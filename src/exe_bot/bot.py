@@ -78,6 +78,34 @@ def _ensure_clear_history_permissions(
         )
 
 
+def _merge_channel_overwrites(
+    inherited_overwrites: dict,
+    explicit_overwrites: dict,
+    actor_permissions: discord.Permissions,
+) -> dict:
+    """Preserve category ACLs while applying explicit channel-specific overrides."""
+    merged = {
+        target: discord.PermissionOverwrite.from_pair(*overwrite.pair())
+        for target, overwrite in inherited_overwrites.items()
+    }
+    for target, explicit in explicit_overwrites.items():
+        combined = merged.get(target, discord.PermissionOverwrite())
+        for permission, decision in explicit:
+            if decision is not None:
+                setattr(combined, permission, decision)
+        merged[target] = combined
+
+    if not actor_permissions.administrator:
+        for overwrite in merged.values():
+            for permission, decision in overwrite:
+                if decision is True and not getattr(actor_permissions, permission, False):
+                    raise ScriptError(
+                        f"You cannot grant the '{permission}' channel permission "
+                        "because you do not have it yourself."
+                    )
+    return merged
+
+
 def _partial_execution_note(completed_actions: int) -> str:
     """Explain already-applied side effects when a later script action fails."""
     if completed_actions <= 0:
@@ -467,7 +495,7 @@ def build_bot(settings: Settings) -> ExeBot:
                             "When using a loop, ensure the generated category name matches exactly."
                         )
 
-            overwrites = {}
+            explicit_overwrites = {}
             if len(args) >= 3 and str(args[2]).strip():
                 allowed_channel_permissions = {
                     "view_channel", "send_messages", "read_message_history",
@@ -493,15 +521,6 @@ def build_bot(settings: Settings) -> ExeBot:
                     decision = decision.lower()
                     if permission not in allowed_channel_permissions:
                         raise ScriptError(f"Unsupported channel permission: {permission}.")
-                    if (
-                        decision == "allow"
-                        and not actor_permissions.administrator
-                        and not getattr(actor_permissions, permission, False)
-                    ):
-                        raise ScriptError(
-                            f"You cannot grant the '{permission}' channel permission "
-                            "because you do not have it yourself."
-                        )
                     if target_name == "@everyone":
                         target = guild.default_role
                     elif target_name.isdigit():
@@ -510,25 +529,17 @@ def build_bot(settings: Settings) -> ExeBot:
                         target = discord.utils.get(guild.roles, name=target_name)
                     if target is None:
                         raise ScriptError(f"Could not find channel permission target role: {target_name}.")
-                    overwrite = overwrites.setdefault(target, discord.PermissionOverwrite())
+                    overwrite = explicit_overwrites.setdefault(target, discord.PermissionOverwrite())
                     setattr(overwrite, permission, decision == "allow")
 
-            # discord.py does not accept sync_permissions on create_text_channel.
-            # Copy the category overwrites when none were explicitly supplied so the
-            # new channel inherits the category access rules.
-            if category is not None and not overwrites:
-                inherited_overwrites = category.overwrites
-                # Inherited category overwrites are still permission grants made
-                # by this action. Apply the same guard as for explicit overwrites.
-                if not actor_permissions.administrator:
-                    for inherited in inherited_overwrites.values():
-                        for permission, decision in inherited:
-                            if decision is True and not getattr(actor_permissions, permission, False):
-                                raise ScriptError(
-                                    f"You cannot inherit the '{permission}' channel permission "
-                                    "because you do not have it yourself."
-                                )
-                overwrites = inherited_overwrites
+            # Explicit channel rules modify the category ACLs; they must not erase
+            # unrelated inherited restrictions (for example a private category's
+            # @everyone:view_channel=deny rule).
+            overwrites = _merge_channel_overwrites(
+                category.overwrites if category is not None else {},
+                explicit_overwrites,
+                actor_permissions,
+            )
 
             created_channel = await guild.create_text_channel(
                 channel_name,

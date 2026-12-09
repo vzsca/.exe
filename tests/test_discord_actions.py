@@ -495,7 +495,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                     await bot.get_command("exe").callback(
                         ctx, script='@create_channel("restricted", "987");'
                     )
-                    self.assertIn("cannot inherit the 'manage_messages'", ctx.reply.await_args.args[0])
+                    self.assertIn("cannot grant the 'manage_messages'", ctx.reply.await_args.args[0])
                     ctx.guild.create_text_channel.assert_not_awaited()
                 finally:
                     await bot.close()
