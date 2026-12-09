@@ -134,7 +134,10 @@ class Database:
             try:
                 yield connection
                 connection.commit()
-            except Exception:
+            except BaseException:
+                # Roll back even for process-level interruptions such as
+                # KeyboardInterrupt; otherwise a later operation could commit
+                # writes from the interrupted transaction.
                 connection.rollback()
                 raise
 

@@ -269,3 +269,17 @@ def test_backup_and_close_are_serialized(database, tmp_path, monkeypatch):
     assert destination.exists()
     with pytest.raises(StorageError, match="connection is closed"):
         database.backup(tmp_path / "after-close.sqlite3")
+
+
+def test_transaction_rolls_back_on_keyboard_interrupt(database):
+    with pytest.raises(KeyboardInterrupt):
+        with database._connect() as connection:
+            connection.execute(
+                "INSERT INTO whitelist (user_id, added_by) VALUES (?, ?)",
+                (987, 654),
+            )
+            raise KeyboardInterrupt()
+
+    assert not database.is_whitelisted(987)
+    assert database.add_whitelist(987, 654)
+    assert database.is_whitelisted(987)
