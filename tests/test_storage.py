@@ -218,3 +218,54 @@ def test_database_initialization_failure_closes_connection(tmp_path, monkeypatch
     with pytest.raises(sqlite3.ProgrammingError, match="closed"):
         captured["connection"].execute("SELECT 1")
     monkeypatch.setattr(Database, "initialize", original_initialize)
+
+
+def test_backup_and_close_are_serialized(database, tmp_path, monkeypatch):
+    import threading
+    from exe_bot import storage
+
+    backup_sync_started = threading.Event()
+    allow_backup_to_finish = threading.Event()
+    close_finished = threading.Event()
+    errors = []
+    destination = tmp_path / "concurrent-backup.sqlite3"
+
+    def pause_directory_sync(directory):
+        backup_sync_started.set()
+        if not allow_backup_to_finish.wait(timeout=3):
+            raise TimeoutError("test did not release backup")
+
+    monkeypatch.setattr(storage, "_fsync_directory", pause_directory_sync)
+
+    def run_backup():
+        try:
+            database.backup(destination)
+        except Exception as exc:  # pragma: no cover - asserted below
+            errors.append(exc)
+
+    def run_close():
+        try:
+            database.close()
+        except Exception as exc:  # pragma: no cover - asserted below
+            errors.append(exc)
+        finally:
+            close_finished.set()
+
+    backup_thread = threading.Thread(target=run_backup)
+    backup_thread.start()
+    assert backup_sync_started.wait(timeout=2)
+
+    close_thread = threading.Thread(target=run_close)
+    close_thread.start()
+    assert not close_finished.wait(timeout=0.1)
+
+    allow_backup_to_finish.set()
+    backup_thread.join(timeout=2)
+    close_thread.join(timeout=2)
+
+    assert not backup_thread.is_alive()
+    assert not close_thread.is_alive()
+    assert not errors
+    assert destination.exists()
+    with pytest.raises(StorageError, match="connection is closed"):
+        database.backup(tmp_path / "after-close.sqlite3")
