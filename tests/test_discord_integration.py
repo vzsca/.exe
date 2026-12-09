@@ -250,6 +250,7 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
             self.assertTrue(script_task.cancelled())
             self.assertFalse(bot._script_tasks)
             self.assertTrue(replies and "cancelled" in replies[-1].lower())
+            self.assertNotIn("may or may not have been applied", replies[-1])
             channel.send.assert_awaited_once_with("Your answer?")
         finally:
             if not script_task.done():
