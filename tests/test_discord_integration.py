@@ -56,7 +56,7 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
         merged = _merge_channel_overwrites(
             category_rules,
             explicit_rules,
-            discord.Permissions.none(),
+            discord.Permissions(read_message_history=True),
         )
 
         self.assertFalse(merged[everyone].view_channel)
