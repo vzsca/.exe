@@ -73,6 +73,30 @@ def make_context(database_path, *, actor_position=10, bot_position=20, target_ro
 
 
 class DiscordActionTests(IsolatedAsyncioTestCase):
+    async def test_revocation_between_command_check_and_slot_reservation_blocks_start(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(
+                Path(directory) / "db.sqlite3",
+                owner_id=777,
+            )
+            ctx.channel.send = AsyncMock()
+            # The command-entry check succeeds; the final pre-reservation check
+            # observes that access was revoked in the meantime.
+            with patch.object(
+                bot.db,
+                "is_whitelisted",
+                side_effect=[True, False],
+            ):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@send("must not send");'
+                    )
+                    self.assertIn("permission has been revoked", ctx.reply.await_args.args[0])
+                    ctx.channel.send.assert_not_awaited()
+                    self.assertFalse(bot._script_tasks)
+                finally:
+                    await bot.close()
+
     async def test_revoked_user_can_cancel_own_running_script(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(
