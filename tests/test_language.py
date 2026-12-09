@@ -232,12 +232,11 @@ def test_expression_numeric_result_is_bounded():
 
 
 def test_expression_intermediate_integer_result_is_bounded():
-    # The final expression may not be reached safely if every intermediate
-    # multiplication is allowed to grow exponentially first.
+    # A later operation must not hide an oversized intermediate value.
     large = "9" * 1000
-    expression = " * ".join([large] * 6)
+    expression = f"({large}) * ({large}) * 0"
     with pytest.raises(ScriptError, match="numeric result is too large"):
-        parse_script(f"var value.int = ({expression}) * ({expression}); @send(\"safe\");")
+        parse_script(f"var value.int = {expression}; @send(\"safe\");")
 
 
 
