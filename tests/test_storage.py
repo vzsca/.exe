@@ -192,3 +192,28 @@ def test_backup_fsyncs_file_and_parent_directory(database, tmp_path, monkeypatch
         assert restored.get_script(123, "durable") == "send(1)"
     finally:
         restored.close()
+
+
+def test_database_close_is_idempotent(database):
+    database.close()
+    database.close()
+    with pytest.raises(StorageError, match="connection is closed"):
+        database.list_whitelist()
+
+
+def test_database_initialization_failure_closes_connection(tmp_path, monkeypatch):
+    from exe_bot.storage import Database
+
+    original_initialize = Database.initialize
+    captured = {}
+
+    def fail_initialize(self):
+        captured["connection"] = self._connection
+        raise RuntimeError("initialization failed")
+
+    monkeypatch.setattr(Database, "initialize", fail_initialize)
+    with pytest.raises(RuntimeError, match="initialization failed"):
+        Database(str(tmp_path / "broken.sqlite3"))
+    assert captured["connection"].execute("SELECT 1").fetchone()[0] == 1
+    captured["connection"].close()
+    monkeypatch.setattr(Database, "initialize", original_initialize)
