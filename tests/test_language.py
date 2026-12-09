@@ -245,6 +245,16 @@ def test_indented_block_nesting_is_bounded():
         _normalize_indented_blocks(source)
 
 
+def test_brace_block_nesting_is_bounded_during_surface_validation():
+    source = " ".join(
+        ["repeat(1) {" for _ in range(6)]
+        + ['@send("safe");']
+        + ["}" for _ in range(6)]
+    )
+    with pytest.raises(ScriptError, match="block nesting exceeds"):
+        parse_script(source)
+
+
 def test_expression_ast_depth_is_bounded():
     expression = "not " * 40 + "True"
     with pytest.raises(ScriptError, match="nested too deeply"):

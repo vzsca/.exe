@@ -1310,6 +1310,10 @@ def _validate_modern_surface_syntax(source: str) -> None:
             elif re.match(r"^(?:if|elif|else|repeat|for)\b", prefix):
                 statement = []
                 block_depth += 1
+                if block_depth > _MAX_DEPTH:
+                    raise ScriptError(
+                        f"Line {line_number}: block nesting exceeds {_MAX_DEPTH} levels"
+                    )
                 statement_line = line_number
             else:
                 # A non-block brace starts a dictionary literal; the safe expression
