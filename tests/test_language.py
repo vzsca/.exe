@@ -235,6 +235,15 @@ def test_native_aliases_inside_message_strings_are_preserved():
     ]
 
 
+def test_indented_block_nesting_is_bounded():
+    source = "\n".join(
+        ["    " * depth + "repeat 1:" for depth in range(6)]
+        + ["      " * 6 + '@send("safe");']
+    )
+    with pytest.raises(ScriptError, match="block nesting exceeds"):
+        parse_script(source)
+
+
 def test_expression_ast_depth_is_bounded():
     expression = "not " * 40 + "True"
     with pytest.raises(ScriptError, match="nested too deeply"):
