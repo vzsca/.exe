@@ -209,6 +209,8 @@ All native calls start with `@`. Arguments are comma-separated and text argument
 
 Examples: `@send("Hello server");` and `@send("Hello general", "#general");`.
 
+Role-name mentions are supported in f-strings, for example `@send(f"Hello @Helpers");`. A role must be marked mentionable, or both the script author and bot must have the Discord **Mention Everyone** permission. User mentions, `@everyone`, and `@here` are always disabled by the bot's allowed-mentions policy. User-provided input is neutralized and cannot trigger pings.
+
 ### Moderation
 
 | Function | Behavior |
