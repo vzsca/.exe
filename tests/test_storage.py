@@ -283,3 +283,26 @@ def test_transaction_rolls_back_on_keyboard_interrupt(database):
     assert not database.is_whitelisted(987)
     assert database.add_whitelist(987, 654)
     assert database.is_whitelisted(987)
+
+
+def test_backup_reports_published_file_when_directory_fsync_fails(
+    database, tmp_path, monkeypatch
+):
+    from exe_bot import storage
+
+    destination = tmp_path / "published-backup.sqlite3"
+    database.save_script(321, "published", "send(1)")
+
+    def fail_directory_sync(directory):
+        raise OSError("directory sync unavailable")
+
+    monkeypatch.setattr(storage, "_fsync_directory", fail_directory_sync)
+    with pytest.raises(StorageError, match="Backup was published"):
+        database.backup(destination)
+
+    assert destination.exists()
+    restored = Database(str(destination))
+    try:
+        assert restored.get_script(321, "published") == "send(1)"
+    finally:
+        restored.close()
