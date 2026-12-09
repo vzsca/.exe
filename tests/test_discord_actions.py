@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import asyncio
 import discord
 
 from exe_bot.bot import build_bot
@@ -70,6 +71,38 @@ def make_context(database_path, *, actor_position=10, bot_position=20, target_ro
 
 
 class DiscordActionTests(IsolatedAsyncioTestCase):
+    async def test_user_cannot_run_two_scripts_at_the_same_time(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            entered_send = asyncio.Event()
+            release_send = asyncio.Event()
+
+            async def blocked_send(*args, **kwargs):
+                entered_send.set()
+                await release_send.wait()
+
+            ctx.channel.send = AsyncMock(side_effect=blocked_send)
+            try:
+                first = asyncio.create_task(
+                    bot.get_command("exe").callback(ctx, script='@send("first");')
+                )
+                await asyncio.wait_for(entered_send.wait(), timeout=2)
+                second = await bot.get_command("exe").callback(
+                    ctx, script='@send("second");'
+                )
+                self.assertIsNone(second)
+                self.assertIn("already have a script running", ctx.reply.await_args.args[0])
+                self.assertEqual(ctx.channel.send.await_count, 1)
+                release_send.set()
+                await asyncio.wait_for(first, timeout=2)
+
+                # The reservation is released after completion.
+                await bot.get_command("exe").callback(ctx, script='@send("third");')
+                self.assertEqual(ctx.channel.send.await_count, 2)
+            finally:
+                release_send.set()
+                await bot.close()
+
     async def test_guild_channel_listing_hides_channels_actor_cannot_view(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
