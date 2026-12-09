@@ -43,6 +43,58 @@ def make_context(owner_id: int, roles: list[FakeRole]):
 
 
 class DiscordIntegrationTests(IsolatedAsyncioTestCase):
+    def test_channel_overwrites_preserve_category_restrictions_with_explicit_rules(self):
+        from exe_bot.bot import _merge_channel_overwrites
+
+        everyone = object()
+        category_rules = {
+            everyone: discord.PermissionOverwrite(view_channel=False, send_messages=False)
+        }
+        explicit_rules = {
+            everyone: discord.PermissionOverwrite(read_message_history=True)
+        }
+        merged = _merge_channel_overwrites(
+            category_rules,
+            explicit_rules,
+            discord.Permissions.none(),
+        )
+
+        self.assertFalse(merged[everyone].view_channel)
+        self.assertFalse(merged[everyone].send_messages)
+        self.assertTrue(merged[everyone].read_message_history)
+        self.assertIsNone(category_rules[everyone].read_message_history)
+
+    def test_channel_overwrites_reject_inherited_privilege_grants(self):
+        from exe_bot.bot import _merge_channel_overwrites, ScriptError
+
+        moderators = object()
+        category_rules = {
+            moderators: discord.PermissionOverwrite(manage_messages=True)
+        }
+        with self.assertRaisesRegex(ScriptError, "manage_messages"):
+            _merge_channel_overwrites(
+                category_rules,
+                {},
+                discord.Permissions.none(),
+            )
+
+    def test_explicit_deny_can_override_inherited_grant_without_granting_privilege(self):
+        from exe_bot.bot import _merge_channel_overwrites
+
+        moderators = object()
+        category_rules = {
+            moderators: discord.PermissionOverwrite(manage_messages=True)
+        }
+        explicit_rules = {
+            moderators: discord.PermissionOverwrite(manage_messages=False)
+        }
+        merged = _merge_channel_overwrites(
+            category_rules,
+            explicit_rules,
+            discord.Permissions.none(),
+        )
+        self.assertFalse(merged[moderators].manage_messages)
+
     def test_partial_execution_note_reports_completed_side_effects(self):
         from exe_bot.bot import _partial_execution_note
 
