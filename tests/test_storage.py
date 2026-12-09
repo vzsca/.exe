@@ -86,3 +86,45 @@ def test_failed_write_is_rolled_back(database):
 def test_wal_mode_enabled_on_file_database(database):
     db = database
     assert db._connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+
+
+def test_online_backup_contains_committed_wal_data_and_can_be_restored(database, tmp_path):
+    db = database
+    db.add_whitelist(123, 456)
+    db.save_script(123, "welcome", '@send("hello")')
+
+    backup_path = db.backup(tmp_path / "nested" / "exe-backup.sqlite3")
+
+    assert backup_path.exists()
+    restored = Database(str(backup_path))
+    try:
+        assert restored.is_whitelisted(123)
+        assert restored.get_script(123, "welcome") == '@send("hello")'
+        assert restored._connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    finally:
+        restored.close()
+
+
+def test_backup_refuses_to_overwrite_live_database(database, tmp_path):
+    db = database
+    db.add_whitelist(123, 456)
+
+    with pytest.raises(StorageError, match="must not be the live database"):
+        db.backup(db.path)
+
+    assert db.is_whitelisted(123)
+
+
+def test_backup_replaces_existing_destination_atomically(database, tmp_path):
+    db = database
+    db.add_whitelist(123, 456)
+    destination = tmp_path / "backup.sqlite3"
+    destination.write_text("old invalid contents", encoding="utf-8")
+
+    db.backup(destination)
+
+    restored = Database(str(destination))
+    try:
+        assert restored.is_whitelisted(123)
+    finally:
+        restored.close()
