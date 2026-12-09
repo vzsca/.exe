@@ -284,9 +284,9 @@ Targets may be `@everyone`, a role ID, or an exact role name. Permission names m
 | Function | Behavior |
 |---|---|
 | `@guilds_roles()` | List server roles. Takes no arguments. |
-| `@guilds_members()` | List up to 100 members; requires Server Members Intent and Discord access. Takes no arguments. |
-| `@guilds_channels()` | List server channels, excluding categories. Takes no arguments. |
-| `@guilds_categories()` | List server categories. Takes no arguments. |
+| `@guilds_members()` | List up to 100 members; requires Server Members Intent and the caller's Manage Server permission (or Administrator). Takes no arguments. |
+| `@guilds_channels()` | List channels the caller can view, excluding categories. Takes no arguments. |
+| `@guilds_categories()` | List categories the caller can view. Takes no arguments. |
 
 ## 11. Native permissions and restrictions
 
