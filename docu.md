@@ -258,8 +258,6 @@ A limited nested-call exception is supported for assigning a newly created role 
 | `@create_channel(NAME)` | Create a text channel. |
 | `@create_channel(NAME, CATEGORY)` | Create a text channel in an existing category. |
 | `@create_channel(NAME, CATEGORY, PERMISSIONS)` | Create a text channel in a category with permission overwrites. |
-
-When a channel is created in a category, its permission overwrites are inherited. Explicit channel overwrites modify the matching inherited rules without removing unrelated category restrictions. The final set of allowed permissions must not grant the caller a permission they do not already hold (unless they are a server administrator).
 | `@delete_channel(CHANNEL_ID_OR_EXACT_NAME)` | Delete a text channel by ID or exact name; categories are not accepted. |
 | `@slowmode(SECONDS)` | Set slowmode in the current text channel, from 0 to 21,600 seconds. |
 | `@clear(COUNT)` | Delete 1 to 100 messages in the current text channel. |
@@ -272,6 +270,8 @@ set support = @create_category("Support");
 var help_channel.channel.id = None;
 set help_channel = @create_channel("help", support);
 ```
+
+When a channel is created in a category, its permission overwrites are inherited. Explicit channel overwrites modify the matching inherited rules without removing unrelated category restrictions. The final set of allowed permissions must not grant the caller a permission they do not already hold (unless they are a server administrator).
 
 ### Permission overwrites
 
