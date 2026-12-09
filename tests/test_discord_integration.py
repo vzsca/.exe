@@ -141,6 +141,8 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
         owner_id = 123
         old_role = FakeRole(11111111111111111, "Helpers")
         selected_role = FakeRole(22222222222222222, "Helpers")
+        # This test checks exact ID selection, not mention authorization.
+        selected_role.mentionable = True
         ctx, channel, _, _ = make_context(owner_id, [old_role, selected_role])
         bot = build_bot(Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3")))
         try:
