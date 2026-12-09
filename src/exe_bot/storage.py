@@ -21,7 +21,20 @@ class Database:
     def __init__(self, path: str = "data/exe.sqlite3") -> None:
         self.path = path
         if path != ":memory:":
-            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            database_path = Path(path)
+            database_path.parent.mkdir(parents=True, exist_ok=True)
+            # Scripts and whitelist entries are sensitive application data. On
+            # POSIX, create the DB as owner-only or tighten an existing file
+            # before SQLite opens it. WAL/SHM sidecars inherit these permissions.
+            if os.name == "posix":
+                try:
+                    descriptor = os.open(
+                        path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+                    )
+                except FileExistsError:
+                    os.chmod(path, 0o600)
+                else:
+                    os.close(descriptor)
         # One long-lived connection instead of connect/close on every call. It is
         # shared with worker threads (asyncio.to_thread), so access is serialised.
         self._lock = threading.RLock()
