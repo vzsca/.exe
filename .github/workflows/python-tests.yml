@@ -2,7 +2,7 @@ name: Python tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "noscape/**"]
   pull_request:
   workflow_dispatch:
 
@@ -27,5 +27,23 @@ jobs:
           python -m pip install pytest
       - name: Compile Python modules
         run: python -m compileall -q src tests
+      - name: Validate Noscape manifest
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("noscape-manifest.json").read_text(encoding="utf-8"))
+          project = {}
+          import tomllib
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+          assert manifest["manifest_version"] == 1
+          assert manifest["bot_id"] == "exe"
+          assert manifest["version"] == project["version"]
+          assert manifest["image"].endswith(":" + project["version"])
+          assert any(item["name"] == "DISCORD_TOKEN" and item.get("secret") is True
+                     for item in manifest["environment"])
+          assert any(volume["target"] == "/data" for volume in manifest["volumes"])
+          print("Noscape manifest is valid and matches project metadata.")
+          PY
       - name: Run tests
         run: python -m pytest -q
