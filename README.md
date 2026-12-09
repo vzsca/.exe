@@ -95,6 +95,8 @@ Copy .env.example to .env and configure these values:
 - SCRIPT_TIMEOUT_SECONDS (optional): script/input timeout, greater than 0 and at most 300 seconds.
 - MAX_SCRIPT_ACTIONS (optional): action budget, from 1 to 1000.
 
+Runtime concurrency is bounded: each user may have one active script, and the bot runs at most three scripts at once. Additional executions are rejected with a retry message.
+
 Never commit .env or share your bot token.
 
 ## Run the bot
