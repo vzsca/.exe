@@ -982,7 +982,14 @@ def build_bot(settings: Settings) -> ExeBot:
                         mention_author=False,
                     )
                     return
-                target_id = int(id_match.group(1) or id_match.group(2))
+                try:
+                    target_id = _discord_snowflake(id_match.group(1) or id_match.group(2))
+                except ScriptError:
+                    await ctx.reply(
+                        "Usage: !exe admin add @user or !exe admin remove @user.",
+                        mention_author=False,
+                    )
+                    return
                 try:
                     if operation.lower() == "add":
                         changed = await asyncio.to_thread(bot.db.add_whitelist, target_id, ctx.author.id)
