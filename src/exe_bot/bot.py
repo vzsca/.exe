@@ -592,6 +592,21 @@ def build_bot(settings: Settings) -> ExeBot:
                                 # Match the whole role token, never a prefix such as @Mod in @Moderator.
                                 pattern = re.compile(r"(?<![\w@])" + re.escape(token) + r"(?!\w)")
                                 if pattern.search(content):
+                                    if not getattr(role, "mentionable", False):
+                                        actor_permissions = getattr(ctx.author, "guild_permissions", None)
+                                        actor_can_mention = bool(
+                                            getattr(actor_permissions, "mention_everyone", False)
+                                        )
+                                        bot_member = ctx.guild.me
+                                        bot_permissions = getattr(bot_member, "guild_permissions", None)
+                                        bot_can_mention = bool(
+                                            getattr(bot_permissions, "mention_everyone", False)
+                                        )
+                                        if not actor_can_mention or not bot_can_mention:
+                                            raise ScriptError(
+                                                f"The role '{role.name}' is not mentionable. "
+                                                "The author and bot both need 'Mention Everyone' to ping it."
+                                            )
                                     content = pattern.sub(lambda _: role.mention, content)
                                     if role not in allowed_roles:
                                         allowed_roles.append(role)

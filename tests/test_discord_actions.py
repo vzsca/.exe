@@ -93,6 +93,43 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_send_cannot_ping_non_mentionable_role_without_permission(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            role = ctx.guild.roles[2]
+            role.mentionable = False
+            ctx.author.guild_permissions.mention_everyone = False
+            ctx.guild.me.guild_permissions.mention_everyone = False
+            ctx.channel.send = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@send(f"Attention @Helpers");'
+                    )
+                    self.assertIn("not mentionable", ctx.reply.await_args.args[0])
+                    ctx.channel.send.assert_not_awaited()
+                finally:
+                    await bot.close()
+
+    async def test_send_can_ping_mentionable_role_without_mention_everyone(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            role = ctx.guild.roles[2]
+            role.mentionable = True
+            ctx.author.guild_permissions.mention_everyone = False
+            ctx.guild.me.guild_permissions.mention_everyone = False
+            ctx.channel.send = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@send(f"Attention @Helpers");'
+                    )
+                    self.assertEqual(ctx.channel.send.await_args.args[0], "Attention <@&30>")
+                    allowed = ctx.channel.send.await_args.kwargs["allowed_mentions"]
+                    self.assertEqual(allowed.roles, [role])
+                finally:
+                    await bot.close()
+
     async def test_send_to_target_channel_rejects_channel_actor_cannot_view(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
