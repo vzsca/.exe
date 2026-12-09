@@ -178,7 +178,8 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 return SimpleNamespace(
                     author=ctx.author,
                     channel=ctx.channel,
-                    bot=False,                    content="continue",
+                    bot=False,
+                    content="continue",
                 )
 
             bot.wait_for = AsyncMock(side_effect=answer_and_revoke)
@@ -536,7 +537,8 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             target.timeout = AsyncMock()
             with patch("exe_bot.bot.discord.Member", FakeMember):
                 try:
-                    await bot.get_command("exe").callback(                        ctx, script='@timeout("456", 40321);'
+                    await bot.get_command("exe").callback(
+                        ctx, script='@timeout("456", 40321);'
                     )
                     self.assertIn("1 to 40320 minutes", ctx.reply.await_args.args[0])
                     target.timeout.assert_not_awaited()
@@ -715,7 +717,8 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             ctx.author.guild_permissions.manage_messages = False
             ctx.guild.me.guild_permissions.manage_channels = True
             ctx.guild.default_role = FakeRole(1, "@everyone", 0, default=True)
-            ctx.guild.create_text_channel = AsyncMock()            with patch("exe_bot.bot.discord.Member", FakeMember):
+            ctx.guild.create_text_channel = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
                 try:
                     await bot.get_command("exe").callback(
                         ctx,
