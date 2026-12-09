@@ -464,3 +464,22 @@ def test_recursive_literal_argument_failure_becomes_script_error(monkeypatch):
 def test_native_integer_arguments_are_bounded_before_conversion():
     with pytest.raises(ScriptError, match="20 digits or fewer"):
         parse_script('@ban(123456789012345678901, "reason"); @send("safe");')
+
+
+
+def test_random_integer_bounds_are_checked_before_conversion():
+    huge = "9" * 5000
+    with pytest.raises(ScriptError, match="randint bounds must be between"):
+        parse_script(f'var value.int = randint({huge}, 1); @send("safe");')
+
+
+def test_range_bounds_are_checked_before_conversion():
+    huge = "9" * 5000
+    with pytest.raises(ScriptError, match="range bounds must be between"):
+        parse_script(f'for i in range({huge}, 0) {{ @send("safe"); }}')
+
+
+def test_repeat_count_is_checked_before_conversion():
+    huge = "9" * 5000
+    with pytest.raises(ScriptError, match="repeat count must be between"):
+        parse_script(f'repeat({huge}) {{ @send("safe"); }}')
