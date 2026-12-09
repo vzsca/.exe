@@ -298,6 +298,15 @@ def build_bot(settings: Settings) -> ExeBot:
                     decision = decision.lower()
                     if permission not in allowed_channel_permissions:
                         raise ScriptError(f"Unsupported category permission: {permission}.")
+                    if (
+                        decision == "allow"
+                        and not actor_permissions.administrator
+                        and not getattr(actor_permissions, permission, False)
+                    ):
+                        raise ScriptError(
+                            f"You cannot grant the '{permission}' channel permission "
+                            "because you do not have it yourself."
+                        )
                     if target_name == "@everyone":
                         target = guild.default_role
                     elif target_name.isdigit():
@@ -377,6 +386,15 @@ def build_bot(settings: Settings) -> ExeBot:
                     decision = decision.lower()
                     if permission not in allowed_channel_permissions:
                         raise ScriptError(f"Unsupported channel permission: {permission}.")
+                    if (
+                        decision == "allow"
+                        and not actor_permissions.administrator
+                        and not getattr(actor_permissions, permission, False)
+                    ):
+                        raise ScriptError(
+                            f"You cannot grant the '{permission}' channel permission "
+                            "because you do not have it yourself."
+                        )
                     if target_name == "@everyone":
                         target = guild.default_role
                     elif target_name.isdigit():
