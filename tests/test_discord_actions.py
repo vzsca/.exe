@@ -282,6 +282,51 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_ban_can_target_user_outside_server_without_deleting_messages(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.ban_members = True
+            ctx.guild.me.guild_permissions.ban_members = True
+            ctx.guild.fetch_member.side_effect = discord.NotFound(
+                MagicMock(status=404), "not a guild member"
+            )
+            user = SimpleNamespace(id=888)
+            ctx.guild.ban = AsyncMock()
+            try:
+                with patch("exe_bot.bot.discord.Member", FakeMember), patch.object(
+                    type(bot), "fetch_user", new=AsyncMock(return_value=user)
+                ) as fetch_user:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@ban("888", "confirmed abuse");'
+                    )
+                    fetch_user.assert_awaited_once_with(888)
+                    ctx.guild.ban.assert_awaited_once_with(
+                        user, reason="confirmed abuse", delete_message_seconds=0
+                    )
+            finally:
+                await bot.close()
+
+    async def test_unban_passes_custom_reason_to_discord_audit_log(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.ban_members = True
+            ctx.guild.me.guild_permissions.ban_members = True
+            user = SimpleNamespace(id=888)
+            ctx.guild.unban = AsyncMock()
+            try:
+                with patch("exe_bot.bot.discord.Member", FakeMember), patch.object(
+                    type(bot), "fetch_user", new=AsyncMock(return_value=user)
+                ) as fetch_user:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@unban("888", "appeal accepted");'
+                    )
+                    fetch_user.assert_awaited_once_with(888)
+                    ctx.guild.unban.assert_awaited_once_with(
+                        user, reason="appeal accepted"
+                    )
+            finally:
+                await bot.close()
+
     async def test_moderation_rejects_member_at_or_above_actor_hierarchy(self):
         with TemporaryDirectory() as directory:
             ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
