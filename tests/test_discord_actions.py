@@ -84,7 +84,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 try:
                     await bot.get_command("exe").callback(
                         ctx,
-                        script='var listing.str = ""; set listing = @guilds_channels(); @send(listing);'
+                        script='@send(f"{guilds_channels()}");'
                     )
                     sent = ctx.channel.send.await_args.args[0]
                     self.assertIn("#public", sent)
@@ -103,7 +103,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 try:
                     await bot.get_command("exe").callback(
                         ctx,
-                        script='var listing.str = ""; set listing = @guilds_members(); @send(listing);'
+                        script='@send(f"{guilds_members()}");'
                     )
                     self.assertIn("Manage Server", ctx.reply.await_args.args[0])
                     ctx.guild.fetch_members.assert_not_awaited()
