@@ -261,6 +261,8 @@ def build_bot(settings: Settings) -> ExeBot:
             return int(match.group(1) or match.group(2))
 
         reason = str(args[1]) if len(args) > 1 else f".exe script by {actor} ({actor.id})"
+        if name in {"ban", "unban", "kick", "timeout", "untimeout"} and len(reason) > 512:
+            raise ScriptError("Moderation audit-log reasons must be 512 characters or fewer.")
         if name in {"give_role", "remove_role"}:
             member_id = target_id(args[0])
             raw_role = str(args[1]).strip()

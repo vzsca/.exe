@@ -389,6 +389,23 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_moderation_rejects_audit_reason_over_512_characters(self):
+        with TemporaryDirectory() as directory:
+            ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.kick_members = True
+            ctx.guild.me.guild_permissions.kick_members = True
+            target.kick = AsyncMock()
+            reason = "x" * 513
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script=f'@kick("456", "{reason}");'
+                    )
+                    self.assertIn("512 characters", ctx.reply.await_args.args[0])
+                    target.kick.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_timeout_rejects_duration_above_discord_limit(self):
         with TemporaryDirectory() as directory:
             ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
