@@ -76,6 +76,39 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
             if not bot.is_closed():
                 await bot.close()
 
+    async def test_user_can_cancel_own_script_waiting_for_input(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id = 123
+        ctx, channel, replies, _ = make_context(owner_id, [])
+        bot = build_bot(
+            Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3"))
+        )
+        waiting = asyncio.Event()
+
+        async def wait_forever(*args, **kwargs):
+            waiting.set()
+            await asyncio.Event().wait()
+
+        bot.wait_for = wait_forever
+        script_task = asyncio.create_task(
+            bot.get_command("exe").callback(
+                ctx, script='var answer.input{str, "Your answer?"} = ""; @send("done");'
+            )
+        )
+        try:
+            await asyncio.wait_for(waiting.wait(), timeout=1)
+            self.assertEqual(len(bot._script_tasks), 1)
+            await bot.get_command("exe").callback(ctx, script="cancel")
+            self.assertTrue(script_task.cancelled())
+            self.assertFalse(bot._script_tasks)
+            self.assertTrue(replies and "cancelled" in replies[-1].lower())
+            channel.send.assert_awaited_once_with("Your answer?")
+        finally:
+            if not script_task.done():
+                script_task.cancel()
+                await asyncio.gather(script_task, return_exceptions=True)
+            await bot.close()
+
     async def test_non_mentionable_role_id_requires_mention_permissions(self):
         tmp_path = Path(tempfile.mkdtemp())
         owner_id = 123
