@@ -69,6 +69,48 @@ def make_context(database_path, *, actor_position=10, bot_position=20, target_ro
 
 
 class DiscordActionTests(IsolatedAsyncioTestCase):
+    async def test_guild_channel_listing_hides_channels_actor_cannot_view(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            visible = SimpleNamespace(id=111, name="public", position=0)
+            private = SimpleNamespace(id=222, name="private", position=1)
+            ctx.guild.channels = [visible, private]
+            ctx.guild.categories = []
+            ctx.author.permissions_in = lambda channel: SimpleNamespace(view_channel=channel.id != 222)
+            ctx.channel.send = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember), patch(
+                "exe_bot.bot.discord.CategoryChannel", type("FakeCategory", (), {})
+            ):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx,
+                        script='@send(f"{guilds_channels()}");'
+                    )
+                    sent = ctx.channel.send.await_args.args[0]
+                    self.assertIn("#public", sent)
+                    self.assertNotIn("#private", sent)
+                finally:
+                    await bot.close()
+
+    async def test_guild_member_listing_requires_manage_server(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.manage_guild = False
+            ctx.author.guild_permissions.administrator = False
+            ctx.guild.fetch_members = AsyncMock()
+            ctx.channel.send = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx,
+                        script='@send(f"{guilds_members()}");'
+                    )
+                    self.assertIn("Manage Server", ctx.reply.await_args.args[0])
+                    ctx.guild.fetch_members.assert_not_awaited()
+                    ctx.channel.send.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_role_hierarchy_rejects_role_at_or_above_bot(self):
         with TemporaryDirectory() as directory:
             ctx, target, bot = make_context(
