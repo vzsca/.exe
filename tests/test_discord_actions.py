@@ -73,6 +73,41 @@ def make_context(database_path, *, actor_position=10, bot_position=20, target_ro
 
 
 class DiscordActionTests(IsolatedAsyncioTestCase):
+    async def test_revoked_user_can_cancel_own_running_script(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(
+                Path(directory) / "db.sqlite3",
+                owner_id=777,
+            )
+            bot.db.add_whitelist(ctx.author.id, 777)
+            ctx.channel.send = AsyncMock()
+            input_started = asyncio.Event()
+
+            async def wait_for_input(*args, **kwargs):
+                input_started.set()
+                await asyncio.Future()
+
+            bot.wait_for = AsyncMock(side_effect=wait_for_input)
+            try:
+                running = asyncio.create_task(
+                    bot.get_command("exe").callback(
+                        ctx,
+                        script='var answer.input{str, "Question?"} = ""; @send("must not send");',
+                    )
+                )
+                await asyncio.wait_for(input_started.wait(), timeout=2)
+                bot.db.remove_whitelist(ctx.author.id)
+
+                await bot.get_command("exe").callback(ctx, script="cancel")
+
+                self.assertTrue(running.done())
+                self.assertIn("cancelled", ctx.reply.await_args.args[0].lower())
+                self.assertEqual(ctx.channel.send.await_count, 1)
+                self.assertEqual(ctx.channel.send.await_args.args[0], "Question?")
+                self.assertFalse(bot.db.is_whitelisted(ctx.author.id))
+            finally:
+                await bot.close()
+
     async def test_whitelist_revocation_stops_subsequent_script_actions(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(
