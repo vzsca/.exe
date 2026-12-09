@@ -108,7 +108,7 @@ def _merge_channel_overwrites(
 
 def _uncertain_action_note(current_action: dict) -> str:
     """Warn when an interrupted Discord request may have been applied remotely."""
-    if not current_action.get("in_flight"):
+    if not current_action.get("remote_in_flight"):
         return ""
     action_name = current_action.get("name", "unknown")
     return (
@@ -604,6 +604,7 @@ def build_bot(settings: Settings) -> ExeBot:
     max_concurrent_scripts = 3
     active_script_users: set[int] = set()
     active_script_tasks: dict[int, asyncio.Task] = {}
+    active_script_states: dict[int, dict] = {}
 
     async def _run_source(ctx: commands.Context, source: str) -> bool:
         try:
@@ -618,7 +619,9 @@ def build_bot(settings: Settings) -> ExeBot:
             "name": "not started",
             "completed": 0,
             "in_flight": False,
+            "remote_in_flight": False,
         }
+        active_script_states[ctx.author.id] = current_action
         runtime_variables: dict[str, str] = {}
         user_input_variables: set[str] = set()
         log.info(".exe script parsed: %d actions (channel=%s actor=%s timeout=%ss)",
@@ -633,7 +636,13 @@ def build_bot(settings: Settings) -> ExeBot:
                     f"This script reached its message limit ({settings.max_script_messages}). "
                     "Split the work across multiple executions or raise MAX_SCRIPT_MESSAGES in the bot configuration."
                 )
-            await destination.send(content, **kwargs)
+            current_action["remote_in_flight"] = True
+            try:
+                await destination.send(content, **kwargs)
+            except BaseException:
+                raise
+            else:
+                current_action["remote_in_flight"] = False
             script_messages_sent += 1
 
         async def execute_actions(action_list: list[Instruction] = actions) -> None:
@@ -789,7 +798,13 @@ def build_bot(settings: Settings) -> ExeBot:
                                         argument = argument.replace(f"__EXE_VAR_{variable_name}__", variable_value)
                                 resolved_arguments.append(argument)
                             action = DiscordAction(action.name, tuple(resolved_arguments), action.result_variable)
-                            action_result = await execute_discord_action(ctx, action)
+                            current_action["remote_in_flight"] = True
+                            try:
+                                action_result = await execute_discord_action(ctx, action)
+                            except BaseException:
+                                raise
+                            else:
+                                current_action["remote_in_flight"] = False
                             if action.result_variable and action_result is not None:
                                 runtime_variables[action.result_variable] = action_result
                         except discord.Forbidden as exc:
@@ -906,6 +921,7 @@ def build_bot(settings: Settings) -> ExeBot:
             return await _run_source(ctx, source)
         finally:
             active_script_users.discard(user_id)
+            active_script_states.pop(user_id, None)
             if current_task is not None:
                 bot._script_tasks.discard(current_task)
                 if active_script_tasks.get(user_id) is current_task:
@@ -1005,10 +1021,19 @@ def build_bot(settings: Settings) -> ExeBot:
             if running_task is None or running_task.done():
                 await ctx.reply("You do not have a running script to cancel.", mention_author=False)
                 return
+            # Snapshot the current action before cancellation unwinds its state.
+            state = active_script_states.get(ctx.author.id, {})
+            completed = int(state.get("completed", 0))
+            uncertain = _uncertain_action_note(state)
             running_task.cancel()
             # Wait for cancellation cleanup to release the execution slot.
             await asyncio.gather(running_task, return_exceptions=True)
-            await ctx.reply("Your running script was cancelled.", mention_author=False)
+            await ctx.reply(
+                "Your running script was cancelled."
+                + _partial_execution_note(completed)
+                + uncertain,
+                mention_author=False,
+            )
             return
 
         # Creation stores a validated script; it does not execute it.
