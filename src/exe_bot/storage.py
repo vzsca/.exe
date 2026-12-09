@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import re
 import sqlite3
+import threading
 from typing import Iterator
 
 
@@ -19,21 +20,32 @@ class Database:
         self.path = path
         if path != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
+        # One long-lived connection instead of connect/close on every call. It is
+        # shared with worker threads (asyncio.to_thread), so access is serialised.
+        self._lock = threading.RLock()
+        self._connection = sqlite3.connect(self.path, timeout=5.0, check_same_thread=False)
+        self._connection.row_factory = sqlite3.Row
+        self._connection.execute("PRAGMA foreign_keys = ON")
+        if path != ":memory:":
+            # WAL + NORMAL: far fewer fsyncs per write, still crash-safe for the DB file.
+            self._connection.execute("PRAGMA journal_mode = WAL")
+            self._connection.execute("PRAGMA synchronous = NORMAL")
         self.initialize()
+
+    def close(self) -> None:
+        with self._lock:
+            self._connection.close()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        connection = sqlite3.connect(self.path, timeout=5.0)
-        connection.row_factory = sqlite3.Row
-        try:
-            connection.execute("PRAGMA foreign_keys = ON")
-            yield connection
-            connection.commit()
-        except Exception:
-            connection.rollback()
-            raise
-        finally:
-            connection.close()
+        with self._lock:
+            connection = self._connection
+            try:
+                yield connection
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
 
     def initialize(self) -> None:
         with self._connect() as db:
