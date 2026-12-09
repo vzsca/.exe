@@ -50,18 +50,28 @@ class Database:
         # One long-lived connection instead of connect/close on every call. It is
         # shared with worker threads (asyncio.to_thread), so access is serialised.
         self._lock = threading.RLock()
+        self._closed = False
         self._connection = sqlite3.connect(self.path, timeout=5.0, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
-        self._connection.execute("PRAGMA foreign_keys = ON")
-        if path != ":memory:":
-            # WAL + FULL: sync each committed transaction so a successful
-            # write is durable across OS crashes and power loss.
-            self._connection.execute("PRAGMA journal_mode = WAL")
-            self._connection.execute("PRAGMA synchronous = FULL")
-        self.initialize()
+        try:
+            self._connection.row_factory = sqlite3.Row
+            self._connection.execute("PRAGMA foreign_keys = ON")
+            if path != ":memory:":
+                # WAL + FULL: sync each committed transaction so a successful
+                # write is durable across OS crashes and power loss.
+                self._connection.execute("PRAGMA journal_mode = WAL")
+                self._connection.execute("PRAGMA synchronous = FULL")
+            self.initialize()
+        except BaseException:
+            self._connection.close()
+            self._closed = True
+            raise
 
     def close(self) -> None:
+        """Close the shared connection once; safe for repeated shutdown calls."""
         with self._lock:
+            if self._closed:
+                return
+            self._closed = True
             self._connection.close()
 
     def backup(self, destination: str | Path) -> Path:
@@ -116,6 +126,8 @@ class Database:
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         with self._lock:
+            if self._closed:
+                raise StorageError("Database connection is closed.")
             connection = self._connection
             try:
                 yield connection
