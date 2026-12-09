@@ -166,6 +166,52 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_clear_respects_actor_channel_permission_overwrite(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            FakeTextChannel = type("FakeTextChannel", (), {})
+            channel = FakeTextChannel()
+            channel.id = 300
+            channel.purge = AsyncMock()
+            channel.edit = AsyncMock()
+            ctx.channel = channel
+            ctx.author.guild_permissions.manage_messages = True
+            ctx.guild.me.guild_permissions.manage_messages = True
+            ctx.author.permissions_in = lambda target: SimpleNamespace(manage_messages=False)
+            ctx.guild.me.permissions_in = lambda target: SimpleNamespace(manage_messages=True)
+            with patch("exe_bot.bot.discord.Member", FakeMember), patch(
+                "exe_bot.bot.discord.TextChannel", FakeTextChannel
+            ):
+                try:
+                    await bot.get_command("exe").callback(ctx, script="@clear(5);")
+                    self.assertIn("permission in this channel", ctx.reply.await_args.args[0])
+                    channel.purge.assert_not_awaited()
+                finally:
+                    await bot.close()
+
+    async def test_slowmode_respects_bot_channel_permission_overwrite(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            FakeTextChannel = type("FakeTextChannel", (), {})
+            channel = FakeTextChannel()
+            channel.id = 300
+            channel.purge = AsyncMock()
+            channel.edit = AsyncMock()
+            ctx.channel = channel
+            ctx.author.guild_permissions.manage_channels = True
+            ctx.guild.me.guild_permissions.manage_channels = True
+            ctx.author.permissions_in = lambda target: SimpleNamespace(manage_channels=True)
+            ctx.guild.me.permissions_in = lambda target: SimpleNamespace(manage_channels=False)
+            with patch("exe_bot.bot.discord.Member", FakeMember), patch(
+                "exe_bot.bot.discord.TextChannel", FakeTextChannel
+            ):
+                try:
+                    await bot.get_command("exe").callback(ctx, script="@slowmode(10);")
+                    self.assertIn("bot needs the Discord 'Manage Channels' permission in this channel", ctx.reply.await_args.args[0])
+                    channel.edit.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_role_hierarchy_rejects_role_at_or_above_bot(self):
         with TemporaryDirectory() as directory:
             ctx, target, bot = make_context(

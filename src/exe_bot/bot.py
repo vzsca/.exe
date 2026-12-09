@@ -130,10 +130,24 @@ def build_bot(settings: Settings) -> ExeBot:
         # administrator flag explicitly as a safeguard against permission-flag quirks.
         actor_permissions = actor.guild_permissions
         bot_permissions = bot_member.guild_permissions
-        if not (actor_permissions.administrator or getattr(actor_permissions, required, False)):
-            raise ScriptError(f"You need the Discord '{required.replace('_', ' ').title()}' permission.")
-        if not (bot_permissions.administrator or getattr(bot_permissions, required, False)):
-            raise ScriptError(f"The bot needs the Discord '{required.replace('_', ' ').title()}' permission.")
+        if name in {"slowmode", "clear"}:
+            # These actions affect one channel. Guild-level permissions alone
+            # ignore channel overwrites and could let a user bypass a channel deny.
+            actor_effective_permissions = actor.permissions_in(ctx.channel)
+            bot_effective_permissions = bot_member.permissions_in(ctx.channel)
+            if not getattr(actor_effective_permissions, required, False):
+                raise ScriptError(
+                    f"You need the Discord '{required.replace('_', ' ').title()}' permission in this channel."
+                )
+            if not getattr(bot_effective_permissions, required, False):
+                raise ScriptError(
+                    f"The bot needs the Discord '{required.replace('_', ' ').title()}' permission in this channel."
+                )
+        else:
+            if not (actor_permissions.administrator or getattr(actor_permissions, required, False)):
+                raise ScriptError(f"You need the Discord '{required.replace('_', ' ').title()}' permission.")
+            if not (bot_permissions.administrator or getattr(bot_permissions, required, False)):
+                raise ScriptError(f"The bot needs the Discord '{required.replace('_', ' ').title()}' permission.")
 
         def target_id(raw: str | int) -> int:
             match = _USER_ID.fullmatch(str(raw))
