@@ -10,6 +10,19 @@ def database(tmp_path):
     db.close()
 
 
+def test_database_expands_home_directory_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    db = Database("~/exe.sqlite3")
+    try:
+        assert db.path == str(tmp_path / "exe.sqlite3")
+        assert (tmp_path / "exe.sqlite3").is_file()
+        db.save_script(123, "home_path", '@send("ok");')
+        assert db.get_script(123, "home_path") == '@send("ok");'
+    finally:
+        db.close()
+
+
 @pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX file permissions only")
 def test_database_and_wal_files_are_owner_only(tmp_path):
     import os
