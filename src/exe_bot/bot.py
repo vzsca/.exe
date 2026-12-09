@@ -506,6 +506,21 @@ def build_bot(settings: Settings) -> ExeBot:
                             "When using a loop, ensure the generated category name matches exactly."
                         )
 
+            if category is not None:
+                # A category's overwrites are the ACL boundary inherited by
+                # channels created inside it. Do not let a server-level
+                # Manage Channels grant bypass a category-specific deny.
+                actor_category_permissions = actor.permissions_in(category)
+                bot_category_permissions = bot_member.permissions_in(category)
+                if not actor_category_permissions.view_channel:
+                    raise ScriptError("You cannot create a channel in a category you cannot view.")
+                if not actor_category_permissions.manage_channels:
+                    raise ScriptError("You need the Discord 'Manage Channels' permission in the selected category.")
+                if not bot_category_permissions.view_channel:
+                    raise ScriptError("The bot cannot create a channel in a category it cannot view.")
+                if not bot_category_permissions.manage_channels:
+                    raise ScriptError("The bot needs the Discord 'Manage Channels' permission in the selected category.")
+
             explicit_overwrites = {}
             if len(args) >= 3 and str(args[2]).strip():
                 allowed_channel_permissions = {

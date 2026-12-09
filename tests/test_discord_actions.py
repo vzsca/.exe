@@ -589,6 +589,64 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_create_channel_respects_actor_category_permissions(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.manage_channels = True
+            ctx.guild.me.guild_permissions.manage_channels = True
+            category = SimpleNamespace(
+                id=987, name="Restricted", overwrites={},
+            )
+            ctx.author.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=False
+            )
+            ctx.guild.me.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=True
+            )
+            ctx.guild.get_channel = lambda channel_id: category if channel_id == 987 else None
+            ctx.guild.categories = [category]
+            ctx.guild.create_text_channel = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember), patch(
+                "exe_bot.bot.discord.CategoryChannel", type(category)
+            ):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@create_channel("restricted-room", "987");'
+                    )
+                    self.assertIn("selected category", ctx.reply.await_args.args[0])
+                    ctx.guild.create_text_channel.assert_not_awaited()
+                finally:
+                    await bot.close()
+
+    async def test_create_channel_respects_bot_category_permissions(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.manage_channels = True
+            ctx.guild.me.guild_permissions.manage_channels = True
+            category = SimpleNamespace(
+                id=987, name="Restricted", overwrites={},
+            )
+            ctx.author.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=True
+            )
+            ctx.guild.me.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=False
+            )
+            ctx.guild.get_channel = lambda channel_id: category if channel_id == 987 else None
+            ctx.guild.categories = [category]
+            ctx.guild.create_text_channel = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember), patch(
+                "exe_bot.bot.discord.CategoryChannel", type(category)
+            ):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@create_channel("restricted-room", "987");'
+                    )
+                    self.assertIn("bot needs", ctx.reply.await_args.args[0].lower())
+                    ctx.guild.create_text_channel.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_create_channel_with_explicit_rules_preserves_private_category_acl(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
@@ -609,6 +667,12 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                     }
 
             category = FakeCategoryChannel()
+            ctx.author.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=True
+            )
+            ctx.guild.me.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=True
+            )
             ctx.guild.get_channel = lambda channel_id: category if channel_id == 987 else None
             ctx.guild.categories = [category]
             ctx.guild.create_text_channel = AsyncMock()
@@ -648,6 +712,12 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                     }
 
             category = FakeCategoryChannel()
+            ctx.author.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=True
+            )
+            ctx.guild.me.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=True
+            )
             ctx.guild.get_channel = lambda channel_id: category if channel_id == 987 else None
             ctx.guild.categories = [category]
             ctx.guild.create_text_channel = AsyncMock()
