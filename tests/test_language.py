@@ -241,6 +241,15 @@ def test_expression_ast_depth_is_bounded():
         parse_script(f"var flag.bool = {expression}; @send(\"safe\");")
 
 
+def test_sequence_concatenation_is_bounded_before_allocation():
+    values = list(range(100))
+    with pytest.raises(ValueError, match="expression result is too large"):
+        _safe_expression("values * 10 + values * 10", {"values": values})
+
+    with pytest.raises(ValueError, match="expression result is too large"):
+        _safe_expression('"x" * 1000 + "y" * 1000', {})
+
+
 def test_sequence_repetition_is_bounded_before_allocation():
     values = list(range(100))
     with pytest.raises(ValueError, match="repetition result is too large"):

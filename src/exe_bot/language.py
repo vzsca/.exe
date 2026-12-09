@@ -139,6 +139,14 @@ def _eval_expression(node: ast.AST, variables: dict[str, object]) -> object:
     if isinstance(node, ast.BinOp) and type(node.op) in _ALLOWED_BINOPS:
         left = _eval_expression(node.left, variables)
         right = _eval_expression(node.right, variables)
+        if isinstance(node.op, ast.Add):
+            # Reject oversized sequence concatenation before allocating the result.
+            if (
+                type(left) in (str, list, tuple)
+                and type(left) is type(right)
+                and len(left) + len(right) > 1800
+            ):
+                raise ValueError("expression result is too large")
         if isinstance(node.op, ast.Mult):
             # Reject oversized sequence repetition before allocating the result.
             # Checking only the multiplier misses large inputs repeated a modest
