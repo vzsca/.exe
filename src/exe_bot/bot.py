@@ -494,7 +494,12 @@ def build_bot(settings: Settings) -> ExeBot:
                 raise ScriptError("clear only works in a text channel.")
             await ctx.channel.purge(limit=count, reason=f".exe by {actor.id}")
 
-    async def run_source(ctx: commands.Context, source: str) -> bool:
+    # Bound simultaneous executions so one busy server or a single user cannot
+    # consume all bot workers with long-running scripts.
+    max_concurrent_scripts = 3
+    active_script_users: set[int] = set()
+
+    async def _run_source(ctx: commands.Context, source: str) -> bool:
         try:
             instructions = parse_script(source, max_actions=settings.max_script_actions)
             actions = expand_actions(instructions)
@@ -710,6 +715,29 @@ def build_bot(settings: Settings) -> ExeBot:
             )
             await ctx.reply("Script failed unexpectedly; details were written to the bot log.", mention_author=False)
         return False
+
+    async def run_source(ctx: commands.Context, source: str) -> bool:
+        user_id = ctx.author.id
+        if user_id in active_script_users:
+            await ctx.reply(
+                "You already have a script running. Wait for it to finish before starting another.",
+                mention_author=False,
+            )
+            return False
+        if len(active_script_users) >= max_concurrent_scripts:
+            await ctx.reply(
+                f"The bot is currently running the maximum of {max_concurrent_scripts} scripts. Try again shortly.",
+                mention_author=False,
+            )
+            return False
+
+        # No await occurs between the checks and insertion, so this reservation
+        # is atomic with respect to other asyncio tasks on the event loop.
+        active_script_users.add(user_id)
+        try:
+            return await _run_source(ctx, source)
+        finally:
+            active_script_users.discard(user_id)
 
     @bot.command(name="exe")
     async def exe_command(ctx: commands.Context, *, script: str = "") -> None:
