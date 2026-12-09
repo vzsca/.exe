@@ -165,3 +165,30 @@ def test_backup_replaces_existing_destination_atomically(database, tmp_path):
         assert restored.is_whitelisted(123)
     finally:
         restored.close()
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX directory fsync only")
+def test_backup_fsyncs_file_and_parent_directory(database, tmp_path, monkeypatch):
+    import os
+    from exe_bot import storage
+
+    real_fsync = os.fsync
+    synced_descriptors = []
+
+    def recording_fsync(descriptor):
+        synced_descriptors.append(descriptor)
+        return real_fsync(descriptor)
+
+    monkeypatch.setattr(storage.os, "fsync", recording_fsync)
+    destination = tmp_path / "durable-backup.sqlite3"
+    database.save_script(123, "durable", "send(1)")
+
+    database.backup(destination)
+
+    # One fsync for the completed backup file and one for the parent directory.
+    assert len(synced_descriptors) >= 2
+    restored = Database(str(destination))
+    try:
+        assert restored.get_script(123, "durable") == "send(1)"
+    finally:
+        restored.close()
