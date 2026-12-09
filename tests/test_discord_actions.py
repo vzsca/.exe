@@ -9,6 +9,7 @@ import discord
 import pytest
 
 from exe_bot.bot import _discord_snowflake, build_bot
+from exe_bot.language import ScriptError
 from exe_bot.config import Settings
 
 
@@ -780,7 +781,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
 
 def test_discord_snowflake_parser_accepts_normal_ids_and_rejects_oversized_values():
     assert _discord_snowflake("12345678901234567890") == 12345678901234567890
-    with pytest.raises(Exception, match="1 and 20 decimal digits"):
+    with pytest.raises(ScriptError, match="1 and 20 decimal digits"):
         _discord_snowflake("9" * 5000)
 
 
