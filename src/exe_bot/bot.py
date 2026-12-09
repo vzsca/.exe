@@ -411,7 +411,18 @@ def build_bot(settings: Settings) -> ExeBot:
             # Copy the category overwrites when none were explicitly supplied so the
             # new channel inherits the category access rules.
             if category is not None and not overwrites:
-                overwrites = category.overwrites
+                inherited_overwrites = category.overwrites
+                # Inherited category overwrites are still permission grants made
+                # by this action. Apply the same guard as for explicit overwrites.
+                if not actor_permissions.administrator:
+                    for inherited in inherited_overwrites.values():
+                        for permission, decision in inherited:
+                            if decision is True and not getattr(actor_permissions, permission, False):
+                                raise ScriptError(
+                                    f"You cannot inherit the '{permission}' channel permission "
+                                    "because you do not have it yourself."
+                                )
+                overwrites = inherited_overwrites
 
             created_channel = await guild.create_text_channel(
                 channel_name,
