@@ -458,3 +458,9 @@ def test_recursive_literal_argument_failure_becomes_script_error(monkeypatch):
     monkeypatch.setattr(language.ast, "literal_eval", raise_recursion_error)
     with pytest.raises(ScriptError, match="arguments must be quoted text"):
         parse_script('@ban("123456789012345678", "reason"); @send("safe");')
+
+
+
+def test_native_integer_arguments_are_bounded_before_conversion():
+    with pytest.raises(ScriptError, match="20 digits or fewer"):
+        parse_script('@ban(123456789012345678901, "reason"); @send("safe");')
