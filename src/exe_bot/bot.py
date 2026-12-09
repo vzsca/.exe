@@ -79,18 +79,31 @@ def build_bot(settings: Settings) -> ExeBot:
         actor = ctx.author
         name, args = action.name, action.arguments
         if name in {"guilds_roles", "guilds_members", "guilds_channels", "guilds_categories"}:
+            if not isinstance(actor, discord.Member):
+                raise ScriptError("Could not verify your server permissions.")
             if name == "guilds_roles":
                 entries = [f"{role.name} (ID: {role.id})" for role in sorted(guild.roles, key=lambda item: item.position, reverse=True)]
             elif name == "guilds_members":
+                if not (actor.guild_permissions.administrator or actor.guild_permissions.manage_guild):
+                    raise ScriptError("You need the Discord 'Manage Server' permission to list server members.")
                 try:
                     members = [member async for member in guild.fetch_members(limit=100)]
                 except discord.Forbidden as exc:
                     raise ScriptError("Could not list members. Enable Server Members Intent in the Discord Developer Portal and restart the bot.") from exc
                 entries = [f"{member.display_name} (ID: {member.id})" for member in members]
             elif name == "guilds_channels":
-                entries = [f"#{channel.name} (ID: {channel.id})" for channel in sorted(guild.channels, key=lambda item: item.position) if not isinstance(channel, discord.CategoryChannel)]
+                visible = (
+                    channel for channel in guild.channels
+                    if not isinstance(channel, discord.CategoryChannel)
+                    and actor.permissions_in(channel).view_channel
+                )
+                entries = [f"#{channel.name} (ID: {channel.id})" for channel in sorted(visible, key=lambda item: item.position)]
             else:
-                entries = [f"{category.name} (ID: {category.id})" for category in sorted(guild.categories, key=lambda item: item.position)]
+                visible = (
+                    category for category in guild.categories
+                    if actor.permissions_in(category).view_channel
+                )
+                entries = [f"{category.name} (ID: {category.id})" for category in sorted(visible, key=lambda item: item.position)]
             safe_entries = [entry.replace("@", "@\u200b") for entry in entries]
             suffix = "\n… list limited to 100 entries." if name == "guilds_members" and len(entries) >= 100 else ""
             result = ("\n".join(safe_entries) if safe_entries else "(no entries)") + suffix
