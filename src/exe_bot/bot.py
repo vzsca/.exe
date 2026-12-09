@@ -177,6 +177,11 @@ class ExeBot(commands.Bot):
 def build_bot(settings: Settings) -> ExeBot:
     bot = ExeBot(settings)
 
+    async def safe_reply(ctx: commands.Context, content: str, **kwargs) -> discord.Message:
+        """Never parse script-derived or diagnostic text as a Discord mention."""
+        kwargs["allowed_mentions"] = discord.AllowedMentions.none()
+        return await ctx.reply(content, **kwargs)
+
     @bot.event
     async def on_ready() -> None:
         log.info("Connected as %s (ID: %s)", bot.user, bot.user.id if bot.user else "unknown")
@@ -620,7 +625,7 @@ def build_bot(settings: Settings) -> ExeBot:
             instructions = parse_script(source, max_actions=settings.max_script_actions)
             actions = expand_actions(instructions)
         except ScriptError as exc:
-            await ctx.reply(f"Syntax error: {exc}", mention_author=False)
+            await safe_reply(ctx, f"Syntax error: {exc}", mention_author=False)
             return False
 
         current_action = {
@@ -855,14 +860,14 @@ def build_bot(settings: Settings) -> ExeBot:
                 settings.script_timeout_seconds, current_action["index"], len(actions),
                 current_action["completed"], ctx.channel.id, ctx.author.id,
             )
-            await ctx.reply(
+            await safe_reply(ctx, 
                 "Script stopped: execution time limit reached."
                 + _partial_execution_note(current_action["completed"])
                 + _uncertain_action_note(current_action),
                 mention_author=False,
             )
         except ScriptError as exc:
-            await ctx.reply(
+            await safe_reply(ctx, 
                 f"Action refused: {exc}{_partial_execution_note(current_action['completed'])}",
                 mention_author=False,
             )
@@ -874,7 +879,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 ctx.author.id,
                 getattr(exc, "text", str(exc)),
             )
-            await ctx.reply(
+            await safe_reply(ctx, 
                 "Discord refused this action. Check the bot's effective permissions and role hierarchy; "
                 "details were written to the bot log."
                 + _partial_execution_note(current_action["completed"]),
@@ -886,7 +891,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 current_action["index"], len(actions), ctx.channel.id, ctx.author.id,
                 getattr(exc, "text", str(exc)),
             )
-            await ctx.reply(
+            await safe_reply(ctx, 
                 "Discord rejected an action in this script; details were written to the bot log."
                 + _partial_execution_note(current_action["completed"])
                 + _uncertain_action_note(current_action),
@@ -897,7 +902,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 ".exe script failed unexpectedly at action %s/%s (channel=%s actor=%s)",
                 current_action["index"], len(actions), ctx.channel.id, ctx.author.id,
             )
-            await ctx.reply(
+            await safe_reply(ctx, 
                 "Script failed unexpectedly; details were written to the bot log."
                 + _partial_execution_note(current_action["completed"])
                 + _uncertain_action_note(current_action),
@@ -912,19 +917,19 @@ def build_bot(settings: Settings) -> ExeBot:
         if not is_owner(user_id, settings):
             authorized = await asyncio.to_thread(bot.db.is_whitelisted, user_id)
             if not authorized:
-                await ctx.reply(
+                await safe_reply(ctx, 
                     "Access denied: your permission to run scripts has been revoked.",
                     mention_author=False,
                 )
                 return False
         if user_id in active_script_users:
-            await ctx.reply(
+            await safe_reply(ctx, 
                 "You already have a script running. Wait for it to finish before starting another.",
                 mention_author=False,
             )
             return False
         if len(active_script_users) >= max_concurrent_scripts:
-            await ctx.reply(
+            await safe_reply(ctx, 
                 f"The bot is currently running the maximum of {max_concurrent_scripts} scripts. Try again shortly.",
                 mention_author=False,
             )
@@ -955,7 +960,7 @@ def build_bot(settings: Settings) -> ExeBot:
         # Owner-only access management is handled before the script whitelist check.
         if cleaned.lower().startswith("admin"):
             if not is_owner(ctx.author.id, settings):
-                await ctx.reply(
+                await safe_reply(ctx, 
                     "Access denied: only the configured owner can manage the whitelist.",
                     mention_author=False,
                 )
@@ -970,7 +975,7 @@ def build_bot(settings: Settings) -> ExeBot:
                     response = "Whitelisted user IDs: " + ", ".join(map(str, visible))
                     if len(ids) > len(visible):
                         response += f" (and {len(ids) - len(visible)} more)"
-                await ctx.reply(response, mention_author=False)
+                await safe_reply(ctx, response, mention_author=False)
                 return
 
             if cleaned.lower() == "admin backup":
@@ -982,10 +987,10 @@ def build_bot(settings: Settings) -> ExeBot:
                     )
                 except (StorageError, OSError) as exc:
                     log.exception("Owner-requested SQLite backup failed (owner=%s)", ctx.author.id)
-                    await ctx.reply(f"Database backup failed: {exc}", mention_author=False)
+                    await safe_reply(ctx, f"Database backup failed: {exc}", mention_author=False)
                     return
                 log.info("SQLite backup created: %s (owner=%s)", backup_path, ctx.author.id)
-                await ctx.reply(
+                await safe_reply(ctx, 
                     f"SQLite backup created: backups/{backup_path.name}. "
                     "Copy it off the host or persistent volume for disaster recovery.",
                     mention_author=False,
@@ -997,7 +1002,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 operation, raw_user_id = match.groups()
                 id_match = _USER_ID.fullmatch(raw_user_id)
                 if id_match is None:
-                    await ctx.reply(
+                    await safe_reply(ctx, 
                         "Usage: !exe admin add @user or !exe admin remove @user.",
                         mention_author=False,
                     )
@@ -1005,7 +1010,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 try:
                     target_id = _discord_snowflake(id_match.group(1) or id_match.group(2))
                 except ScriptError:
-                    await ctx.reply(
+                    await safe_reply(ctx, 
                         "Usage: !exe admin add @user or !exe admin remove @user.",
                         mention_author=False,
                     )
@@ -1027,10 +1032,10 @@ def build_bot(settings: Settings) -> ExeBot:
                         )
                 except StorageError as exc:
                     response = str(exc)
-                await ctx.reply(response, mention_author=False)
+                await safe_reply(ctx, response, mention_author=False)
                 return
 
-            await ctx.reply(
+            await safe_reply(ctx, 
                 "Owner commands: !exe admin add @user, !exe admin remove @user, !exe admin list, !exe admin backup.",
                 mention_author=False,
             )
@@ -1041,7 +1046,7 @@ def build_bot(settings: Settings) -> ExeBot:
         if cleaned.lower() == "cancel":
             running_task = active_script_tasks.get(ctx.author.id)
             if running_task is None or running_task.done():
-                await ctx.reply("You do not have a running script to cancel.", mention_author=False)
+                await safe_reply(ctx, "You do not have a running script to cancel.", mention_author=False)
                 return
             # Snapshot the current action before cancellation unwinds its state.
             state = active_script_states.get(ctx.author.id, {})
@@ -1050,7 +1055,7 @@ def build_bot(settings: Settings) -> ExeBot:
             running_task.cancel()
             # Wait for cancellation cleanup to release the execution slot.
             await asyncio.gather(running_task, return_exceptions=True)
-            await ctx.reply(
+            await safe_reply(ctx, 
                 "Your running script was cancelled."
                 + _partial_execution_note(completed)
                 + uncertain,
@@ -1059,7 +1064,7 @@ def build_bot(settings: Settings) -> ExeBot:
             return
 
         if not (is_owner(ctx.author.id, settings) or await asyncio.to_thread(bot.db.is_whitelisted, ctx.author.id)):
-            await ctx.reply(
+            await safe_reply(ctx, 
                 "Access denied: you are not allowed to use .exe scripts.",
                 mention_author=False,
             )
@@ -1074,9 +1079,9 @@ def build_bot(settings: Settings) -> ExeBot:
                 parse_script(source, max_actions=settings.max_script_actions)
                 await asyncio.to_thread(bot.db.save_script, ctx.author.id, name, source)
             except (ScriptError, StorageError) as exc:
-                await ctx.reply(f"Could not create script: {exc}", mention_author=False)
+                await safe_reply(ctx, f"Could not create script: {exc}", mention_author=False)
                 return
-            await ctx.reply(
+            await safe_reply(ctx, 
                 f"Script `{name}` created and saved. Use `!exe run {name}` to execute it.",
                 mention_author=False,
             )
@@ -1092,7 +1097,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 response = "Your saved scripts: " + ", ".join(f"`{name}`" for name in visible)
                 if len(names) > len(visible):
                     response += f" (and {len(names) - len(visible)} more)"
-            await ctx.reply(response, mention_author=False)
+            await safe_reply(ctx, response, mention_author=False)
             return
 
         # Saved scripts are scoped to the caller's Discord ID.
@@ -1104,7 +1109,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 if operation == "run":
                     source = await asyncio.to_thread(bot.db.get_script, ctx.author.id, name)
                     if source is None:
-                        await ctx.reply(
+                        await safe_reply(ctx, 
                             f"No saved script named `{name}` belongs to your account.",
                             mention_author=False,
                         )
@@ -1116,9 +1121,9 @@ def build_bot(settings: Settings) -> ExeBot:
                         f"Script `{name}` deleted." if deleted
                         else f"No saved script named `{name}` belongs to your account."
                     )
-                    await ctx.reply(response, mention_author=False)
+                    await safe_reply(ctx, response, mention_author=False)
             except StorageError as exc:
-                await ctx.reply(str(exc), mention_author=False)
+                await safe_reply(ctx, str(exc), mention_author=False)
             return
 
         # A plain !exe message runs the source directly.
@@ -1126,7 +1131,7 @@ def build_bot(settings: Settings) -> ExeBot:
 
     @bot.command(name="help_exe")
     async def help_exe(ctx: commands.Context) -> None:
-        await ctx.reply(HELP_TEXT, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
+        await safe_reply(ctx, HELP_TEXT, mention_author=False, allowed_mentions=discord.AllowedMentions.none())
 
     return bot
 
