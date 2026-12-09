@@ -236,7 +236,10 @@ def _parse_value(source: str, line_number: int, variables: dict[str, object]) ->
     source = source.strip()
     random_call = re.fullmatch(r"randint\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)", source, re.IGNORECASE)
     if random_call:
-        lower, upper = map(int, random_call.groups())
+        raw_lower, raw_upper = random_call.groups()
+        if len(raw_lower.lstrip("-")) > 10 or len(raw_upper.lstrip("-")) > 10:
+            raise ScriptError(f"Line {line_number}: randint bounds must be between -1000000000 and 1000000000")
+        lower, upper = int(raw_lower), int(raw_upper)
         if lower > upper:
             raise ScriptError(f"Line {line_number}: randint minimum cannot exceed maximum")
         if lower < -1_000_000_000 or upper > 1_000_000_000:
@@ -621,6 +624,8 @@ def _parse_one(
     for_match = re.fullmatch(rf"for\s+({_NAME})\s+in\s+range\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\s*:\s*(.+)", statement)
     if for_match:
         loop_name, raw_start, raw_stop, body_source = for_match.groups()
+        if len(raw_start.lstrip("-")) > 7 or len(raw_stop.lstrip("-")) > 7:
+            raise ScriptError(f"Line {line_number}: range bounds must be between -1000000 and 1000000")
         start, stop = int(raw_start), int(raw_stop)
         if abs(start) > 1_000_000 or abs(stop) > 1_000_000:
             raise ScriptError(f"Line {line_number}: range bounds must be between -1000000 and 1000000")
@@ -650,6 +655,8 @@ def _parse_one(
     loop_match = re.fullmatch(rf"repeat\s+(\d+)\s+as\s+({_NAME})\s*:\s*(.+)", statement)
     if loop_match:
         raw_count, loop_name, body_source = loop_match.groups()
+        if len(raw_count) > len(str(_MAX_REPEAT)):
+            raise ScriptError(f"Line {line_number}: repeat count must be between 1 and {_MAX_REPEAT}")
         count = int(raw_count)
         if not 1 <= count <= _MAX_REPEAT:
             raise ScriptError(f"Line {line_number}: repeat count must be between 1 and {_MAX_REPEAT}")
@@ -675,6 +682,8 @@ def _parse_one(
     match = _REPEAT_STANDARD.fullmatch(statement) or _REPEAT_COMPACT.fullmatch(statement)
     if match:
         raw_count, body_source = match.groups()
+        if len(raw_count) > len(str(_MAX_REPEAT)):
+            raise ScriptError(f"Line {line_number}: repeat count must be between 1 and {_MAX_REPEAT}")
         count = int(raw_count)
         if not 1 <= count <= _MAX_REPEAT:
             raise ScriptError(f"Line {line_number}: repeat count must be between 1 and {_MAX_REPEAT}")
