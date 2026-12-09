@@ -309,6 +309,10 @@ Not implemented as native functions: `@dm`, `@lock`, `@unlock`, `@set_channel`, 
 
 Also unsupported: `let` declarations, native calls without `@`, compact legacy syntax `v(...)`, `m(...)`, `R(...)`, `I(...)`, `E(...)`, `elif`, loops over Discord collections, arbitrary nested native calls beyond the explicitly documented role-creation exception, arbitrary Python execution, imports, and object attribute access.
 
+## Bot command: cancel a running script
+
+Use `!exe cancel` while one of your scripts is running to request cancellation. A user can only cancel their own active execution; this command cannot stop another user's script. Cancellation interrupts waits such as `var answer.input{str, "Your answer?"} = "";` and releases the execution slot. Discord changes completed before cancellation are not rolled back.
+
 ## 13. Limits
 
 - Maximum script length: 8,000 characters.
