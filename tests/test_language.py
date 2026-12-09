@@ -487,7 +487,7 @@ def test_repeat_count_is_checked_before_conversion():
 
 def test_string_percent_formatting_is_rejected_before_allocation():
     with pytest.raises(ValueError, match="percent formatting on strings is not supported"):
-        _safe_expression('"%" + "2000000000d" if False else "%2000000000d" % 1', {})
+        _safe_expression('"%2000000000d" % 1', {})
 
 
 def test_numeric_modulo_remains_supported():
