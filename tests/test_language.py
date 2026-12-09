@@ -483,3 +483,21 @@ def test_repeat_count_is_checked_before_conversion():
     huge = "9" * 5000
     with pytest.raises(ScriptError, match="repeat count must be between"):
         parse_script(f'repeat({huge}) {{ @send("safe"); }}')
+
+
+def test_string_percent_formatting_is_rejected_before_allocation():
+    with pytest.raises(ValueError, match="percent formatting on strings is not supported"):
+        _safe_expression('"%2000000000d" % 1', {})
+
+
+def test_numeric_modulo_remains_supported():
+    assert _safe_expression("17 % 5", {}) == 2
+
+
+def test_memory_error_during_expression_parsing_is_normalized(monkeypatch):
+    def raise_memory_error(*_args, **_kwargs):
+        raise MemoryError("simulated allocation failure")
+
+    monkeypatch.setattr(language.ast, "parse", raise_memory_error)
+    with pytest.raises(ValueError, match="simulated allocation failure"):
+        _safe_expression("1 + 1", {})
