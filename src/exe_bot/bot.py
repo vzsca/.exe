@@ -30,7 +30,7 @@ HELP_TEXT = "\n".join([
     'Channels: @create_channel("name"); @delete_channel(id_or_exact_name); @slowmode(seconds); @clear(count);',
     'Messages: @send("message"); @send("message", "#channel");',
     'Compact syntax and native calls without @ are not supported. Only whitelisted users may run scripts; Discord permissions and role hierarchy still apply.',
-    'Owner whitelist: !exe admin add @user, !exe admin remove @user, !exe admin list.'
+    'Owner commands: !exe admin add @user, !exe admin remove @user, !exe admin list, !exe admin backup.'
 ])
 _USER_ID = re.compile(r"^(?:<@!?(\d+)>|(\d+))$")
 _CREATE_RE = re.compile(r"^create\s+([A-Za-z][A-Za-z0-9_-]{0,31})\s*::\s*(.+)$", re.IGNORECASE | re.DOTALL)
