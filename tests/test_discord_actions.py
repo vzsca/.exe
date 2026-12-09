@@ -6,8 +6,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import asyncio
 import discord
+import pytest
 
-from exe_bot.bot import build_bot
+from exe_bot.bot import _discord_snowflake, build_bot
+from exe_bot.language import ScriptError
 from exe_bot.config import Settings
 
 
@@ -772,5 +774,31 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                     )
                     self.assertIn("Only text channels", ctx.reply.await_args.args[0])
                     category.delete.assert_not_awaited()
+                finally:
+                    await bot.close()
+
+
+
+def test_discord_snowflake_parser_accepts_normal_ids_and_rejects_oversized_values():
+    assert _discord_snowflake("12345678901234567890") == 12345678901234567890
+    with pytest.raises(ScriptError, match="1 and 20 decimal digits"):
+        _discord_snowflake("9" * 5000)
+
+
+
+class TestOversizedDiscordIdentifiers(IsolatedAsyncioTestCase):
+    async def test_ban_rejects_oversized_numeric_string_before_lookup(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.ban_members = True
+            ctx.guild.me.guild_permissions.ban_members = True
+            oversized_id = "9" * 21
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script=f'@ban("{oversized_id}", "reason");'
+                    )
+                    self.assertIn("20 decimal digits", ctx.reply.await_args.args[0])
+                    ctx.guild.fetch_member.assert_not_awaited()
                 finally:
                     await bot.close()
