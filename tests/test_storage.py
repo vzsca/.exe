@@ -311,7 +311,6 @@ def test_backup_reports_published_file_when_directory_fsync_fails(
 def test_backup_failure_before_publish_preserves_existing_destination(
     database, tmp_path, monkeypatch
 ):
-    import os
     from exe_bot import storage
 
     destination = tmp_path / "existing-backup.sqlite3"
