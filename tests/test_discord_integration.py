@@ -1,4 +1,5 @@
 import asyncio
+import discord
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock
@@ -155,6 +156,25 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
         finally:
             await bot.close()
 
+
+    async def test_successful_script_remains_successful_when_reaction_is_forbidden(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id = 123
+        ctx, channel, replies, _ = make_context(owner_id, [])
+        ctx.message.add_reaction.side_effect = discord.Forbidden(
+            SimpleNamespace(status=403, reason="Forbidden", text="Missing permissions"),
+            "Missing Permissions",
+        )
+        bot = build_bot(
+            Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3"))
+        )
+        try:
+            await bot.get_command("exe").callback(ctx, script='@send("completed");')
+            channel.send.assert_awaited_once()
+            ctx.message.add_reaction.assert_awaited_once_with("✅")
+            self.assertFalse(replies)
+        finally:
+            await bot.close()
 
     async def test_non_whitelisted_user_is_denied_and_whitelisted_user_runs(self):
         tmp_path = Path(tempfile.mkdtemp())
