@@ -1,4 +1,4 @@
-"""Small SQLite persistence layer for user scripts, events, and access control."""
+"""Small SQLite persistence layer for user scripts and access control."""
 
 from contextlib import contextmanager
 import os
