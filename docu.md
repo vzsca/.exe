@@ -235,7 +235,7 @@ For moderation targets, use a Discord ID or supported member mention; do not ass
 | `@create_role(NAME, COLOR, PERMISSIONS)` | Create a role with color and optional comma-separated permission allowlist. |
 | `@delete_role(ROLE_ID_OR_EXACT_NAME)` | Delete a role by ID or exact name. |
 
-Color must be a six-digit hexadecimal color, e.g. `"#5865F2"`. Administrator and unsupported permissions are rejected. The result of `@create_role` must be assigned to a variable declared as `role.id` to reuse it:
+Color must be a six-digit hexadecimal color, e.g. `"#5865F2"`. Administrator and unsupported permissions are rejected. In addition, the caller must already hold every permission requested for the new role (unless they are a server administrator); `Manage Roles` alone cannot be used to manufacture stronger permissions. The result of `@create_role` must be assigned to a variable declared as `role.id` to reuse it:
 
 ```text
 var helper_role.role.id = None;
