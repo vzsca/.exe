@@ -298,7 +298,7 @@ The caller and bot both need the relevant Discord permission:
 - Kick: **Kick Members**
 - Timeout/untimeout: **Moderate Members**
 - Give/add/remove/create/delete role: **Manage Roles**
-- Create/delete channel/category and slowmode: **Manage Channels**
+- Create/delete channel/category and slowmode: **Manage Channels**; deleting a text channel also checks the actor's and bot's effective permission in that target channel.
 - Clear messages: **Manage Messages**
 
 The bot's top role must be above roles it assigns or removes. The caller's top role must be above the target role unless they own the server. `@everyone` cannot be assigned or removed this way. Moderation respects Discord role hierarchy. Administrative functions only work inside a server, not in DMs.

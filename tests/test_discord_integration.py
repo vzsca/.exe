@@ -43,6 +43,41 @@ def make_context(owner_id: int, roles: list[FakeRole]):
 
 
 class DiscordIntegrationTests(IsolatedAsyncioTestCase):
+    def test_channel_deletion_requires_actor_manage_channels_in_target(self):
+        from exe_bot.bot import _ensure_channel_manage_permissions, ScriptError
+
+        actor = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(manage_channels=False)
+        )
+        bot_member = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(manage_channels=True)
+        )
+        with self.assertRaisesRegex(ScriptError, "You need.*target channel"):
+            _ensure_channel_manage_permissions(actor, bot_member, object())
+
+    def test_channel_deletion_requires_bot_manage_channels_in_target(self):
+        from exe_bot.bot import _ensure_channel_manage_permissions, ScriptError
+
+        actor = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(manage_channels=True)
+        )
+        bot_member = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(manage_channels=False)
+        )
+        with self.assertRaisesRegex(ScriptError, "bot needs.*target channel"):
+            _ensure_channel_manage_permissions(actor, bot_member, object())
+
+    def test_channel_deletion_allows_both_effective_permissions(self):
+        from exe_bot.bot import _ensure_channel_manage_permissions
+
+        actor = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(manage_channels=True)
+        )
+        bot_member = SimpleNamespace(
+            permissions_in=lambda channel: SimpleNamespace(manage_channels=True)
+        )
+        _ensure_channel_manage_permissions(actor, bot_member, object())
+
     def test_role_changes_reject_target_member_at_or_above_actor_hierarchy(self):
         from exe_bot.bot import _ensure_actor_can_manage_member
 

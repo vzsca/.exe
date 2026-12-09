@@ -46,6 +46,22 @@ def _ensure_actor_can_manage_member(actor: discord.Member, guild: discord.Guild,
         )
 
 
+def _ensure_channel_manage_permissions(
+    actor: discord.Member,
+    bot_member: discord.Member,
+    channel: discord.abc.GuildChannel,
+) -> None:
+    """Require both the script author and bot to manage the target channel."""
+    if not actor.permissions_in(channel).manage_channels:
+        raise ScriptError(
+            "You need the Discord 'Manage Channels' permission in the target channel."
+        )
+    if not bot_member.permissions_in(channel).manage_channels:
+        raise ScriptError(
+            "The bot needs the Discord 'Manage Channels' permission in the target channel."
+        )
+
+
 def _strip_fence(source: str) -> str:
     cleaned = source.strip()
     if cleaned.startswith("```") and cleaned.endswith("```"):
@@ -500,6 +516,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 raise ScriptError("Could not find that text channel by ID or exact name.")
             if not isinstance(channel, discord.TextChannel):
                 raise ScriptError("Only text channels can be deleted with @delete_channel.")
+            _ensure_channel_manage_permissions(actor, bot_member, channel)
             await channel.delete(reason=f".exe by {actor.id}")
         elif name == "slowmode":
             seconds = args[0]
