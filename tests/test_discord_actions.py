@@ -291,16 +291,16 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 MagicMock(status=404), "not a guild member"
             )
             user = SimpleNamespace(id=888)
-            bot.fetch_user = AsyncMock(return_value=user)
             ctx.guild.ban = AsyncMock()
             try:
-                await bot.get_command("exe").callback(
-                    ctx, script='@ban("888", "confirmed abuse");'
-                )
-                bot.fetch_user.assert_awaited_once_with(888)
-                ctx.guild.ban.assert_awaited_once_with(
-                    user, reason="confirmed abuse", delete_message_seconds=0
-                )
+                with patch.object(type(bot), "fetch_user", new=AsyncMock(return_value=user)) as fetch_user:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@ban("888", "confirmed abuse");'
+                    )
+                    fetch_user.assert_awaited_once_with(888)
+                    ctx.guild.ban.assert_awaited_once_with(
+                        user, reason="confirmed abuse", delete_message_seconds=0
+                    )
             finally:
                 await bot.close()
 
@@ -310,16 +310,16 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             ctx.author.guild_permissions.ban_members = True
             ctx.guild.me.guild_permissions.ban_members = True
             user = SimpleNamespace(id=888)
-            bot.fetch_user = AsyncMock(return_value=user)
             ctx.guild.unban = AsyncMock()
             try:
-                await bot.get_command("exe").callback(
-                    ctx, script='@unban("888", "appeal accepted");'
-                )
-                bot.fetch_user.assert_awaited_once_with(888)
-                ctx.guild.unban.assert_awaited_once_with(
-                    user, reason="appeal accepted"
-                )
+                with patch.object(type(bot), "fetch_user", new=AsyncMock(return_value=user)) as fetch_user:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@unban("888", "appeal accepted");'
+                    )
+                    fetch_user.assert_awaited_once_with(888)
+                    ctx.guild.unban.assert_awaited_once_with(
+                        user, reason="appeal accepted"
+                    )
             finally:
                 await bot.close()
 
