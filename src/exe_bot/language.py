@@ -161,6 +161,10 @@ def _eval_expression(node: ast.AST, variables: dict[str, object]) -> object:
                     and len(sequence) * multiplier > 1800
                 ):
                     raise ValueError("repetition result is too large")
+        if isinstance(node.op, ast.Mod) and isinstance(left, str):
+            # Python's printf-style string formatting can allocate based on an
+            # attacker-controlled width before the result-size check runs.
+            raise ValueError("percent formatting on strings is not supported")
         result = _ALLOWED_BINOPS[type(node.op)](left, right)
         # Enforce the integer bound after every operation, not only once at
         # the root. Otherwise nested multiplication can construct enormous
@@ -228,7 +232,7 @@ def _safe_expression(source: str, variables: dict[str, object]) -> object:
         if isinstance(result, float) and not math.isfinite(result):
             raise ValueError("numeric result must be finite")
         return result
-    except (SyntaxError, ValueError, TypeError, ZeroDivisionError, OverflowError, KeyError, IndexError, RecursionError) as exc:
+    except (SyntaxError, ValueError, TypeError, ZeroDivisionError, OverflowError, KeyError, IndexError, RecursionError, MemoryError) as exc:
         raise ValueError(str(exc) or "invalid expression") from exc
 
 
