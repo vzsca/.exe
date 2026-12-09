@@ -633,6 +633,21 @@ def build_bot(settings: Settings) -> ExeBot:
                                 role = ctx.guild.get_role(int(match.group(1)))
                                 if role is None:
                                     return match.group(0)
+                                if not getattr(role, "mentionable", False):
+                                    actor_permissions = getattr(ctx.author, "guild_permissions", None)
+                                    actor_can_mention = bool(
+                                        getattr(actor_permissions, "mention_everyone", False)
+                                    )
+                                    bot_member = ctx.guild.me
+                                    bot_permissions = getattr(bot_member, "guild_permissions", None)
+                                    bot_can_mention = bool(
+                                        getattr(bot_permissions, "mention_everyone", False)
+                                    )
+                                    if not actor_can_mention or not bot_can_mention:
+                                        raise ScriptError(
+                                            f"The role '{role.name}' is not mentionable. "
+                                            "The author and bot both need 'Mention Everyone' to ping it."
+                                        )
                                 if role not in allowed_roles:
                                     allowed_roles.append(role)
                                 return role.mention

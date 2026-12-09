@@ -76,6 +76,46 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
             if not bot.is_closed():
                 await bot.close()
 
+    async def test_non_mentionable_role_id_requires_mention_permissions(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id = 123
+        role = FakeRole(22222222222222222, "Private Staff")
+        role.mentionable = False
+        ctx, channel, replies, guild = make_context(owner_id, [role])
+        guild.me = SimpleNamespace(guild_permissions=SimpleNamespace(mention_everyone=False))
+        ctx.author.guild_permissions = SimpleNamespace(mention_everyone=False)
+        bot = build_bot(
+            Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3"))
+        )
+        try:
+            await bot.get_command("exe").callback(
+                ctx, script=f'@send(f"Ping @{role.id}");'
+            )
+            channel.send.assert_not_awaited()
+            self.assertTrue(replies and "not mentionable" in replies[-1])
+        finally:
+            await bot.close()
+
+    async def test_mentionable_role_id_can_be_mentioned_without_extra_permission(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id = 123
+        role = FakeRole(22222222222222222, "Public Helpers")
+        role.mentionable = True
+        ctx, channel, _, guild = make_context(owner_id, [role])
+        guild.me = SimpleNamespace(guild_permissions=SimpleNamespace(mention_everyone=False))
+        ctx.author.guild_permissions = SimpleNamespace(mention_everyone=False)
+        bot = build_bot(
+            Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3"))
+        )
+        try:
+            await bot.get_command("exe").callback(
+                ctx, script=f'@send(f"Ping @{role.id}");'
+            )
+            channel.send.assert_awaited_once()
+            self.assertEqual(channel.send.await_args.kwargs["allowed_mentions"].roles, [role])
+        finally:
+            await bot.close()
+
     async def test_role_name_mentions_require_a_complete_name_boundary(self):
         tmp_path = Path(tempfile.mkdtemp())
         owner_id = 123
@@ -101,6 +141,8 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
         owner_id = 123
         old_role = FakeRole(11111111111111111, "Helpers")
         selected_role = FakeRole(22222222222222222, "Helpers")
+        # This test checks exact ID selection, not mention authorization.
+        selected_role.mentionable = True
         ctx, channel, _, _ = make_context(owner_id, [old_role, selected_role])
         bot = build_bot(Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3")))
         try:
