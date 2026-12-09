@@ -257,6 +257,38 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
                 await asyncio.gather(script_task, return_exceptions=True)
             await bot.close()
 
+    async def test_user_cancel_reports_uncertain_in_flight_discord_send(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id = 123
+        ctx, channel, replies, _ = make_context(owner_id, [])
+        bot = build_bot(
+            Settings(token="test", owner_id=owner_id, database_path=str(tmp_path / "db.sqlite3"))
+        )
+        sending = asyncio.Event()
+
+        async def blocked_send(*args, **kwargs):
+            sending.set()
+            await asyncio.Event().wait()
+
+        channel.send = AsyncMock(side_effect=blocked_send)
+        script_task = asyncio.create_task(
+            bot.get_command("exe").callback(ctx, script='@send("possibly delivered");')
+        )
+        try:
+            await asyncio.wait_for(sending.wait(), timeout=1)
+            await bot.get_command("exe").callback(ctx, script="cancel")
+            self.assertTrue(script_task.cancelled())
+            self.assertTrue(replies and "cancelled" in replies[-1].lower())
+            self.assertIn("0 action(s) completed", replies[-1])
+            self.assertIn("send", replies[-1])
+            self.assertIn("may or may not have been applied", replies[-1])
+            self.assertIn("before retrying", replies[-1])
+        finally:
+            if not script_task.done():
+                script_task.cancel()
+                await asyncio.gather(script_task, return_exceptions=True)
+            await bot.close()
+
     async def test_non_mentionable_role_id_requires_mention_permissions(self):
         tmp_path = Path(tempfile.mkdtemp())
         owner_id = 123
