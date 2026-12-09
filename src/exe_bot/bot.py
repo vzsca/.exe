@@ -699,7 +699,16 @@ def build_bot(settings: Settings) -> ExeBot:
 
         try:
             await asyncio.wait_for(execute_actions(), timeout=settings.script_timeout_seconds)
-            await ctx.message.add_reaction("✅")
+            try:
+                await ctx.message.add_reaction("✅")
+            except discord.HTTPException as exc:
+                # The script has already completed; a missing reaction permission or
+                # transient Discord error must not turn a successful run into a failure.
+                log.warning(
+                    "Could not add .exe success reaction (channel=%s actor=%s status=%s): %s",
+                    ctx.channel.id, ctx.author.id, getattr(exc, "status", "unknown"),
+                    getattr(exc, "text", str(exc)),
+                )
             return True
         except TimeoutError:
             log.warning(
