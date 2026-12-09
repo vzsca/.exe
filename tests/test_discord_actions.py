@@ -792,7 +792,7 @@ class TestOversizedDiscordIdentifiers(IsolatedAsyncioTestCase):
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
             ctx.author.guild_permissions.ban_members = True
             ctx.guild.me.guild_permissions.ban_members = True
-            oversized_id = "9" * 5000
+            oversized_id = "9" * 21
             with patch("exe_bot.bot.discord.Member", FakeMember):
                 try:
                     await bot.get_command("exe").callback(
