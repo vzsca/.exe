@@ -304,6 +304,7 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             ctx, target, bot = make_context(Path(directory) / "db.sqlite3")
             ctx.author.guild_permissions.kick_members = True
             ctx.guild.me.guild_permissions.kick_members = True
+            ctx.guild.owner_id = ctx.author.id
             target.top_role = ctx.guild.me.top_role
             target.kick = AsyncMock()
             with patch("exe_bot.bot.discord.Member", FakeMember):
