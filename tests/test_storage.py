@@ -43,3 +43,40 @@ def test_empty_script_is_rejected(tmp_path):
     db = Database(str(tmp_path / "exe.sqlite3"))
     with pytest.raises(StorageError, match="between 1 and 8000"):
         db.save_script(100, "empty", "   ")
+
+
+def test_connection_is_reused_and_usable_from_worker_threads(tmp_path):
+    import threading
+
+    db = Database(str(tmp_path / "exe.sqlite3"))
+    connection = db._connection
+    db.add_whitelist(1, 2)
+    assert db._connection is connection
+
+    errors = []
+
+    def work(index):
+        try:
+            db.save_script(10 + index, "s", "send(1)")
+            assert db.list_scripts(10 + index) == ["s"]
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not errors
+
+
+def test_failed_write_is_rolled_back(tmp_path):
+    db = Database(str(tmp_path / "exe.sqlite3"))
+    with pytest.raises(StorageError):
+        db.save_script(1, "bad name!", "x")
+    db.add_whitelist(5, 1)
+    assert db.list_whitelist() == [5]
+
+
+def test_wal_mode_enabled_on_file_database(tmp_path):
+    db = Database(str(tmp_path / "exe.sqlite3"))
+    assert db._connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    db.close()
