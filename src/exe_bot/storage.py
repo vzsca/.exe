@@ -86,6 +86,7 @@ class Database:
             raise StorageError("Backup destination must be a file, not a directory.")
 
         temporary_path: Path | None = None
+        published = False
         with self._lock:
             if self._closed:
                 raise StorageError("Database connection is closed.")
@@ -114,9 +115,15 @@ class Database:
                     os.fsync(backup_file.fileno())
                 os.replace(temporary_path, target)
                 temporary_path = None
+                published = True
                 _fsync_directory(target.parent)
                 return target
             except (OSError, sqlite3.Error) as exc:
+                if published:
+                    raise StorageError(
+                        f"Backup was published at {target}, but its directory "
+                        f"durability could not be confirmed: {exc}"
+                    ) from exc
                 raise StorageError(f"Could not create SQLite backup: {exc}") from exc
             finally:
                 if temporary_path is not None:
