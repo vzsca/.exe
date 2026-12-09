@@ -314,6 +314,7 @@ Also unsupported: `let` declarations, native calls without `@`, compact legacy s
 - Maximum script length: 8,000 characters.
 - Runtime action budget: default 1,000 and maximum 1,000 actions.
 - Script/input timeout: default 300 seconds and maximum 300 seconds.
+- Concurrent execution: one active script per user and at most three active scripts bot-wide.
 - Collection size: maximum 100 items.
 - Ordinary text/expression result length: maximum 1,800 characters.
 - Expression AST: maximum 256 nodes and nesting depth 32.
