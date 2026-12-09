@@ -667,6 +667,12 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                     }
 
             category = FakeCategoryChannel()
+            ctx.author.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=True
+            )
+            ctx.guild.me.permissions_in = lambda target: SimpleNamespace(
+                view_channel=True, manage_channels=True
+            )
             ctx.guild.get_channel = lambda channel_id: category if channel_id == 987 else None
             ctx.guild.categories = [category]
             ctx.guild.create_text_channel = AsyncMock()
