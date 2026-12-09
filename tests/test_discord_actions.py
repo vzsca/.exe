@@ -194,6 +194,44 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                     await bot.close()
 
 
+    async def test_create_category_cannot_grant_permissions_actor_does_not_have(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.manage_channels = True
+            ctx.author.guild_permissions.manage_messages = False
+            ctx.guild.me.guild_permissions.manage_channels = True
+            ctx.guild.default_role = FakeRole(1, "@everyone", 0, default=True)
+            ctx.guild.create_category = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx,
+                        script='@create_category("restricted", "@everyone:manage_messages=allow");'
+                    )
+                    self.assertIn("cannot grant the 'manage_messages'", ctx.reply.await_args.args[0])
+                    ctx.guild.create_category.assert_not_awaited()
+                finally:
+                    await bot.close()
+
+    async def test_create_channel_cannot_grant_permissions_actor_does_not_have(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.manage_channels = True
+            ctx.author.guild_permissions.manage_messages = False
+            ctx.guild.me.guild_permissions.manage_channels = True
+            ctx.guild.default_role = FakeRole(1, "@everyone", 0, default=True)
+            ctx.guild.create_text_channel = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx,
+                        script='@create_channel("restricted", "", "@everyone:manage_messages=allow");'
+                    )
+                    self.assertIn("cannot grant the 'manage_messages'", ctx.reply.await_args.args[0])
+                    ctx.guild.create_text_channel.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_delete_channel_rejects_category_id(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
