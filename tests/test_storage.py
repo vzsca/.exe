@@ -340,3 +340,36 @@ def test_backup_failure_before_publish_preserves_existing_destination(
 
     assert destination.read_bytes() == original_contents
     assert list(tmp_path.glob(".existing-backup.sqlite3.*.tmp")) == []
+
+
+
+@pytest.mark.parametrize("invalid_id", [0, -1, True, (1 << 63), "123"])
+def test_whitelist_rejects_invalid_sqlite_user_ids(database, invalid_id):
+    with pytest.raises(StorageError, match="positive integer"):
+        database.add_whitelist(invalid_id, 456)
+    with pytest.raises(StorageError, match="positive integer"):
+        database.add_whitelist(123, invalid_id)
+    with pytest.raises(StorageError, match="positive integer"):
+        database.remove_whitelist(invalid_id)
+    with pytest.raises(StorageError, match="positive integer"):
+        database.is_whitelisted(invalid_id)
+
+
+@pytest.mark.parametrize("invalid_id", [0, -1, True, (1 << 63), "123"])
+def test_script_storage_rejects_invalid_owner_ids(database, invalid_id):
+    with pytest.raises(StorageError, match="positive integer"):
+        database.save_script(invalid_id, "safe", '@send("ok");')
+    with pytest.raises(StorageError, match="positive integer"):
+        database.get_script(invalid_id, "safe")
+    with pytest.raises(StorageError, match="positive integer"):
+        database.list_scripts(invalid_id)
+    with pytest.raises(StorageError, match="positive integer"):
+        database.delete_script(invalid_id, "safe")
+
+
+def test_storage_accepts_largest_signed_sqlite_integer(database):
+    maximum = (1 << 63) - 1
+    database.add_whitelist(maximum, maximum)
+    assert database.is_whitelisted(maximum)
+    database.save_script(maximum, "max_id", '@send("ok");')
+    assert database.get_script(maximum, "max_id") == '@send("ok");'
