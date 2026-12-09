@@ -57,8 +57,10 @@ class ExeBot(commands.Bot):
         log.info(".exe scripting bot is starting")
 
     async def close(self) -> None:
-        await super().close()
-        self.db.close()
+        try:
+            await super().close()
+        finally:
+            await asyncio.to_thread(self.db.close)
 
 
 def build_bot(settings: Settings) -> ExeBot:
