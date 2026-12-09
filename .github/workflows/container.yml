@@ -25,7 +25,15 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
+          load: true
           push: false
+          tags: ghcr.io/vzsca/exe:ci
+      - name: Smoke-test container runtime
+        run: |
+          docker run --rm --entrypoint python ghcr.io/vzsca/exe:ci -c "import os, exe_bot; assert os.getuid() == 10001, os.getuid(); print('Runtime UID:', os.getuid())"
+          docker run --rm --entrypoint sh ghcr.io/vzsca/exe:ci -c "test -w /data && test ! -w /app && echo 'Volume permissions and read-only application directory: OK'"
+          docker run --rm --entrypoint python ghcr.io/vzsca/exe:ci -c "from exe_bot.config import Settings; from exe_bot.bot import build_bot; print('Bot modules import successfully')"
+
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
