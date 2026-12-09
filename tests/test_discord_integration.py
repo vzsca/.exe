@@ -209,6 +209,28 @@ class DiscordIntegrationTests(IsolatedAsyncioTestCase):
         finally:
             await bot.close()
 
+    async def test_script_message_budget_stops_additional_sends(self):
+        tmp_path = Path(tempfile.mkdtemp())
+        owner_id = 123
+        ctx, channel, replies, _ = make_context(owner_id, [])
+        bot = build_bot(
+            Settings(
+                token="test",
+                owner_id=owner_id,
+                database_path=str(tmp_path / "db.sqlite3"),
+                max_script_messages=2,
+            )
+        )
+        try:
+            await bot.get_command("exe").callback(
+                ctx, script='@send("one"); @send("two"); @send("three");'
+            )
+            self.assertEqual(channel.send.await_count, 2)
+            self.assertTrue(replies and "message limit (2)" in replies[-1])
+            ctx.message.add_reaction.assert_not_awaited()
+        finally:
+            await bot.close()
+
     async def test_non_whitelisted_user_is_denied_and_whitelisted_user_runs(self):
         tmp_path = Path(tempfile.mkdtemp())
         owner_id, guest_id = 123, 456

@@ -15,7 +15,7 @@
 - Message sending, including supported role mentions in f-strings.
 - Moderation and channel/role management guarded by Discord permissions and role hierarchy.
 - Per-user saved scripts and an owner-managed execution whitelist.
-- SQLite persistence and configurable script time/action limits.
+- SQLite persistence and configurable script time/action/message limits.
 - Windows and Linux startup scripts, plus an optional cross-platform terminal control panel.
 
 ## Example
@@ -94,6 +94,7 @@ Copy .env.example to .env and configure these values:
 - DATABASE_PATH (optional): SQLite database path; defaults to data/exe.sqlite3.
 - SCRIPT_TIMEOUT_SECONDS (optional): script/input timeout, greater than 0 and at most 300 seconds.
 - MAX_SCRIPT_ACTIONS (optional): action budget, from 1 to 1000.
+- MAX_SCRIPT_MESSAGES (optional): outbound message budget per script, from 1 to 100 (default: 10). Counts both @send messages and input prompts.
 
 Runtime concurrency is bounded: each user may have one active script, and the bot runs at most three scripts at once. Additional executions are rejected with a retry message.
 
