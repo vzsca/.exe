@@ -11,7 +11,7 @@ from discord.ext import commands
 
 from .config import Settings
 from .language import DiscordAction, IfEquals, InputVariable, Instruction, ScriptError, SendMessage, expand_actions, parse_script
-from .permissions import is_owner, may_run_scripts
+from .permissions import is_owner
 from .storage import Database, StorageError
 
 log = logging.getLogger(__name__)
@@ -55,6 +55,10 @@ class ExeBot(commands.Bot):
 
     async def setup_hook(self) -> None:
         log.info(".exe scripting bot is starting")
+
+    async def close(self) -> None:
+        await super().close()
+        self.db.close()
 
 
 def build_bot(settings: Settings) -> ExeBot:
@@ -488,6 +492,8 @@ def build_bot(settings: Settings) -> ExeBot:
                             # Match exact role names longest-first, including names with spaces.
                             for role in sorted(ctx.guild.roles, key=lambda item: len(item.name), reverse=True):
                                 token = f"@{role.name}"
+                                if token not in content:
+                                    continue  # cheap substring check before building a regex
                                 # Match the whole role token, never a prefix such as @Mod in @Moderator.
                                 pattern = re.compile(r"(?<![\w@])" + re.escape(token) + r"(?!\w)")
                                 if pattern.search(content):
@@ -610,7 +616,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 return
 
             if cleaned.lower() == "admin list":
-                ids = bot.db.list_whitelist()
+                ids = await asyncio.to_thread(bot.db.list_whitelist)
                 if not ids:
                     response = "Whitelist is empty."
                 else:
@@ -634,14 +640,14 @@ def build_bot(settings: Settings) -> ExeBot:
                 target_id = int(id_match.group(1) or id_match.group(2))
                 try:
                     if operation.lower() == "add":
-                        changed = bot.db.add_whitelist(target_id, ctx.author.id)
+                        changed = await asyncio.to_thread(bot.db.add_whitelist, target_id, ctx.author.id)
                         response = (
                             f"User ID {target_id} added to the whitelist."
                             if changed
                             else f"User ID {target_id} is already whitelisted."
                         )
                     else:
-                        changed = bot.db.remove_whitelist(target_id)
+                        changed = await asyncio.to_thread(bot.db.remove_whitelist, target_id)
                         response = (
                             f"User ID {target_id} removed from the whitelist."
                             if changed
@@ -658,7 +664,7 @@ def build_bot(settings: Settings) -> ExeBot:
             )
             return
 
-        if not may_run_scripts(ctx.author.id, settings, bot.db.list_whitelist()):
+        if not (is_owner(ctx.author.id, settings) or await asyncio.to_thread(bot.db.is_whitelisted, ctx.author.id)):
             await ctx.reply(
                 "Access denied: you are not allowed to use .exe scripts.",
                 mention_author=False,
@@ -672,7 +678,7 @@ def build_bot(settings: Settings) -> ExeBot:
             source = _strip_fence(source)
             try:
                 parse_script(source, max_actions=settings.max_script_actions)
-                bot.db.save_script(ctx.author.id, name, source)
+                await asyncio.to_thread(bot.db.save_script, ctx.author.id, name, source)
             except (ScriptError, StorageError) as exc:
                 await ctx.reply(f"Could not create script: {exc}", mention_author=False)
                 return
@@ -684,7 +690,7 @@ def build_bot(settings: Settings) -> ExeBot:
 
         # List saved scripts owned by the caller.
         if cleaned.lower() == "list":
-            names = bot.db.list_scripts(ctx.author.id)
+            names = await asyncio.to_thread(bot.db.list_scripts, ctx.author.id)
             if not names:
                 response = 'You have no saved scripts. Create one with !exe create hello :: @send("Hello");.'
             else:
@@ -702,7 +708,7 @@ def build_bot(settings: Settings) -> ExeBot:
             operation = operation.lower()
             try:
                 if operation == "run":
-                    source = bot.db.get_script(ctx.author.id, name)
+                    source = await asyncio.to_thread(bot.db.get_script, ctx.author.id, name)
                     if source is None:
                         await ctx.reply(
                             f"No saved script named `{name}` belongs to your account.",
@@ -711,7 +717,7 @@ def build_bot(settings: Settings) -> ExeBot:
                         return
                     await run_source(ctx, source)
                 else:
-                    deleted = bot.db.delete_script(ctx.author.id, name)
+                    deleted = await asyncio.to_thread(bot.db.delete_script, ctx.author.id, name)
                     response = (
                         f"Script `{name}` deleted." if deleted
                         else f"No saved script named `{name}` belongs to your account."
