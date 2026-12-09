@@ -159,6 +159,25 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_create_role_cannot_grant_permissions_actor_does_not_have(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.guild.create_role = AsyncMock()
+            # The actor has Manage Roles but not Ban Members. Without this
+            # guard, they could create a ban-capable role and assign it onward.
+            ctx.author.guild_permissions.ban_members = False
+            with patch("exe_bot.bot.discord.Member", FakeMember):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx,
+                        script='@create_role("Helpers", "#5865F2", "ban_members");'
+                    )
+                    self.assertIn("cannot grant role permission", ctx.reply.await_args.args[0])
+                    self.assertIn("ban_members", ctx.reply.await_args.args[0])
+                    ctx.guild.create_role.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_create_role_rejects_administrator_permission(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
