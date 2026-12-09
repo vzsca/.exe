@@ -13,6 +13,18 @@ from typing import Iterator
 _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,31}$")
 
 
+def _fsync_directory(directory: Path) -> None:
+    """Persist directory-entry changes on POSIX filesystems."""
+    if os.name != "posix":
+        return
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    descriptor = os.open(directory, flags)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 class StorageError(ValueError):
     """Raised when a stored item has an invalid name or cannot be found."""
 
@@ -83,8 +95,14 @@ class Database:
                 finally:
                     backup_db.close()
 
+                # Flush the completed database before publishing it. Then flush
+                # the parent directory after the atomic rename so the new name is
+                # durable across a host crash on filesystems that support fsync.
+                with temporary_path.open("rb") as backup_file:
+                    os.fsync(backup_file.fileno())
                 os.replace(temporary_path, target)
                 temporary_path = None
+                _fsync_directory(target.parent)
                 return target
             except (OSError, sqlite3.Error) as exc:
                 raise StorageError(f"Could not create SQLite backup: {exc}") from exc
