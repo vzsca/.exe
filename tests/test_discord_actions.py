@@ -73,6 +73,20 @@ def make_context(database_path, *, actor_position=10, bot_position=20, target_ro
 
 
 class DiscordActionTests(IsolatedAsyncioTestCase):
+    async def test_command_error_replies_disable_all_mentions(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            try:
+                await bot.get_command("exe").callback(ctx, script="@send(1);")
+                self.assertTrue(ctx.reply.await_args_list)
+                allowed_mentions = ctx.reply.await_args.kwargs["allowed_mentions"]
+                self.assertEqual(
+                    allowed_mentions.to_dict(),
+                    discord.AllowedMentions.none().to_dict(),
+                )
+            finally:
+                await bot.close()
+
     async def test_revocation_between_command_check_and_slot_reservation_blocks_start(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(
