@@ -435,7 +435,7 @@ def _parse_discord_action(statement: str, line_number: int, variables: dict[str,
         else:
             try:
                 value = ast.literal_eval(part)
-            except (ValueError, SyntaxError) as exc:
+            except (ValueError, SyntaxError, RecursionError) as exc:
                 raise ScriptError(f"Line {line_number}: arguments must be quoted text, integers, or defined variables") from exc
         if not isinstance(value, (str, int)) or isinstance(value, bool):
             raise ScriptError(f"Line {line_number}: unsupported function argument")

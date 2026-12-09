@@ -1,5 +1,6 @@
 import pytest
 
+import exe_bot.language as language
 from exe_bot.language import (
     DiscordAction,
     InputVariable,
@@ -447,3 +448,13 @@ def test_nested_for_loop_expansion_is_bounded_during_parsing():
     )
     with pytest.raises(ScriptError, match="hard limit of 1000 actions"):
         parse_script(source, max_actions=1000)
+
+
+
+def test_recursive_literal_argument_failure_becomes_script_error(monkeypatch):
+    def raise_recursion_error(_source):
+        raise RecursionError("parser recursion limit reached")
+
+    monkeypatch.setattr(language.ast, "literal_eval", raise_recursion_error)
+    with pytest.raises(ScriptError, match="arguments must be quoted text"):
+        parse_script('@ban("123456789012345678", "reason"); @send("safe");')
