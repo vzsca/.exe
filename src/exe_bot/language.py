@@ -1383,7 +1383,11 @@ def parse_script(source: str, *, max_actions: int = 20) -> list[Instruction]:
             previous = instructions[-1]
             if previous.else_body:
                 raise ScriptError(f"Line {line_number}: an if condition can only have one else")
-            else_body = _parse_body(else_match.group(1).strip(), line_number, variables, 1)
+            branch_variables = variables.copy()
+            else_body = _parse_body(
+                else_match.group(1).strip(), line_number, branch_variables, 1
+            )
+            _merge_branch_variables(variables, branch_variables)
             instructions[-1] = IfEquals(
                 previous.matched, previous.body, tuple(else_body),
                 previous.variable_name, previous.expected,
