@@ -1026,13 +1026,8 @@ def build_bot(settings: Settings) -> ExeBot:
             )
             return
 
-        if not (is_owner(ctx.author.id, settings) or await asyncio.to_thread(bot.db.is_whitelisted, ctx.author.id)):
-            await ctx.reply(
-                "Access denied: you are not allowed to use .exe scripts.",
-                mention_author=False,
-            )
-            return
-
+        # Cancellation is deliberately available even after whitelist revocation:
+        # it can only stop the caller's own task and cannot start or alter a script.
         if cleaned.lower() == "cancel":
             running_task = active_script_tasks.get(ctx.author.id)
             if running_task is None or running_task.done():
@@ -1049,6 +1044,13 @@ def build_bot(settings: Settings) -> ExeBot:
                 "Your running script was cancelled."
                 + _partial_execution_note(completed)
                 + uncertain,
+                mention_author=False,
+            )
+            return
+
+        if not (is_owner(ctx.author.id, settings) or await asyncio.to_thread(bot.db.is_whitelisted, ctx.author.id)):
+            await ctx.reply(
+                "Access denied: you are not allowed to use .exe scripts.",
                 mention_author=False,
             )
             return
