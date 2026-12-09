@@ -31,9 +31,9 @@ class StorageError(ValueError):
 
 class Database:
     def __init__(self, path: str = "data/exe.sqlite3") -> None:
-        self.path = path
-        if path != ":memory:":
-            database_path = Path(path)
+        self.path = path if path == ":memory:" else str(Path(path).expanduser())
+        if self.path != ":memory:":
+            database_path = Path(self.path)
             database_path.parent.mkdir(parents=True, exist_ok=True)
             # Scripts and whitelist entries are sensitive application data. On
             # POSIX, create the DB as owner-only or tighten an existing file
@@ -41,10 +41,10 @@ class Database:
             if os.name == "posix":
                 try:
                     descriptor = os.open(
-                        path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
+                        self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600
                     )
                 except FileExistsError:
-                    os.chmod(path, 0o600)
+                    os.chmod(self.path, 0o600)
                 else:
                     os.close(descriptor)
         # One long-lived connection instead of connect/close on every call. It is
@@ -55,7 +55,7 @@ class Database:
         try:
             self._connection.row_factory = sqlite3.Row
             self._connection.execute("PRAGMA foreign_keys = ON")
-            if path != ":memory:":
+            if self.path != ":memory:":
                 # WAL + FULL: sync each committed transaction so a successful
                 # write is durable across OS crashes and power loss.
                 self._connection.execute("PRAGMA journal_mode = WAL")
