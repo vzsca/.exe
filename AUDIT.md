@@ -85,3 +85,66 @@ GitHub Actions completed successfully for the test and compile workflow on both 
 ## Follow-up — typed Discord action results
 
 The follow-up review found that only `create_role` returned a value to scripts. The runtime and parser now also support results from `create_channel` and `create_category`: channel IDs can be rendered as safe channel mentions in f-strings, and category IDs can be passed to channel-creation actions. These paths have parser regression tests. Nested direct calls to `@create_role(...)`, `@create_channel(...)`, and `@create_category(...)` inside send f-strings are now supported for quoted literal arguments. Typed assignments remain the recommended option when reusing the created object in later actions.
+
+
+## Follow-up audit — December 9, 2026
+
+This section records the security and reliability work merged after the October 26 review. It is a source-level review of the current `main` branch, not a penetration test.
+
+### Runtime authorization and cancellation
+
+- Script authorization is rechecked immediately before reserving an execution slot, closing the gap between command entry and execution after awaited work.
+- Authorization is checked again at action boundaries. If whitelist access is revoked during a script, subsequent actions are blocked; an already-started remote action is allowed to settle.
+- A user can still cancel their own running script after whitelist revocation. The cancel path is scoped to the caller's own task.
+- Bot shutdown cancels tracked script tasks and waits for their cleanup before closing the database connection.
+- Execution task/state tracking is released in the runtime cleanup path.
+
+### Bounded input and execution
+
+- Discord snowflake parsing rejects values outside the accepted 1–20 digit decimal representation before integer conversion.
+- Storage validates Discord IDs as positive signed 64-bit SQLite integers and rejects booleans and non-integer values.
+- The expression evaluator uses an AST allowlist and enforces limits on AST complexity, integer magnitude, non-finite floating-point results, collection sizes, and sequence concatenation/repetition.
+- Parser validation caps nesting and expanded action counts, including nested loop expansion.
+- Runtime configuration bounds script timeout, action count, and outbound message budget. Current defaults are 300 seconds, 1,000 actions, and 10 messages; message budget can be configured from 1 to 100.
+- Script source is limited to 8,000 characters in persistence and command execution paths.
+
+### Discord authorization and side effects
+
+- Administrative actions check the actor's and bot's effective permissions, including channel overwrites for channel-scoped operations.
+- Role/member operations enforce role hierarchy and prevent assigning the everyone role. Role grants are additionally checked against the actor's own permissions unless they are an administrator.
+- Channel permission overwrites preserve inherited category ACLs and prevent non-administrators from granting permissions they do not possess.
+- Member listing requires Manage Server or Administrator and is limited to 100 entries; channel/category listings filter by the actor's visibility.
+- Interrupted remote requests and partial script failures are reported as potentially uncertain or already-applied side effects. Discord-side changes are not represented as transactionally reversible.
+
+### SQLite durability and lifecycle
+
+- The database uses a serialized, long-lived SQLite connection shared safely with worker threads.
+- File-backed databases use WAL and synchronous FULL. On POSIX, the database file is created/restricted to owner-only permissions.
+- Discord IDs are validated before SQLite binding; stored names and script sizes are validated at the storage boundary.
+- Transaction failures, including cancellation-like `BaseException` paths, trigger rollback.
+- Backup publication is serialized with shutdown, writes to a temporary file, and uses an atomic replacement path with durability/error handling.
+- Database close is idempotent and rejects later operations.
+
+### CI and release workflow
+
+- The Python workflow compiles source and tests, and validates that the Noscape manifest matches the package version, bot ID, release repository, image name, required secret, and data volume.
+- The container workflow builds without publishing on pull requests and smoke-tests the runtime UID, writable data volume, read-only application directory, and module imports.
+- Publishing is restricted to version tags and checks the tag against both package and manifest versions before pushing to GHCR.
+- PR #71 added shutdown-cancellation regression coverage and was merged after both Python and container workflows passed on the PR head. The post-merge Python workflow on `main` also passed. The container workflow is not configured to run on ordinary pushes to `main`, so no post-merge container run is claimed here.
+
+### Remaining validation and limitations
+
+- Mock-based tests do not replace testing against a private Discord server with real role hierarchies, channel overwrites, intents, and API failures.
+- The container smoke test currently targets `linux/amd64`; other architectures are not validated by that workflow.
+- Dependency declarations use compatible version ranges rather than a fully locked, hash-verified dependency set. Reproducible dependency resolution and automated dependency/security update policy remain potential improvements.
+- No formal penetration test, external security review, or blanket security/GDPR compliance claim is implied by this audit.
+
+### Files reviewed for this follow-up
+
+- `src/exe_bot/bot.py`
+- `src/exe_bot/storage.py`
+- `src/exe_bot/language.py`
+- `src/exe_bot/config.py`
+- `pyproject.toml`
+- `.github/workflows/python-tests.yml`
+- `.github/workflows/container.yml`
