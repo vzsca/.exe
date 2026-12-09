@@ -43,6 +43,14 @@ def make_context(owner_id: int, roles: list[FakeRole]):
 
 
 class DiscordIntegrationTests(IsolatedAsyncioTestCase):
+    def test_partial_execution_note_reports_completed_side_effects(self):
+        from exe_bot.bot import _partial_execution_note
+
+        self.assertEqual(_partial_execution_note(0), "")
+        self.assertIn("1 action completed", _partial_execution_note(1))
+        self.assertIn("3 actions completed", _partial_execution_note(3))
+        self.assertIn("cannot be rolled back", _partial_execution_note(3))
+
     def test_clear_requires_actor_read_message_history(self):
         from exe_bot.bot import _ensure_clear_history_permissions, ScriptError
 
