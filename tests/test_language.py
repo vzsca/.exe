@@ -6,6 +6,7 @@ from exe_bot.language import (
     IfEquals,
     ScriptError,
     SendMessage,
+    _safe_expression,
     expand_actions,
     parse_script,
 )
@@ -238,6 +239,15 @@ def test_expression_ast_depth_is_bounded():
     expression = "not " * 40 + "True"
     with pytest.raises(ScriptError, match="nested too deeply"):
         parse_script(f"var flag.bool = {expression}; @send(\"safe\");")
+
+
+def test_sequence_repetition_is_bounded_before_allocation():
+    values = list(range(100))
+    with pytest.raises(ValueError, match="repetition result is too large"):
+        _safe_expression("values * 1000", {"values": values})
+
+    with pytest.raises(ValueError, match="repetition result is too large"):
+        _safe_expression('"x" * 1801', {})
 
 
 def test_expression_numeric_result_is_bounded():
