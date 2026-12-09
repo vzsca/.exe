@@ -231,6 +231,14 @@ def test_expression_numeric_result_is_bounded():
         parse_script(f"var value.int = {expression}; @send(\"safe\");")
 
 
+def test_expression_intermediate_integer_result_is_bounded():
+    # A later operation must not hide an oversized intermediate value.
+    large = "9" * 1000
+    expression = f"({large}) * ({large}) * 0"
+    with pytest.raises(ScriptError, match="numeric result is too large"):
+        parse_script(f"var value.int = {expression}; @send(\"safe\");")
+
+
 
 def test_if_branch_keeps_all_actions_inside_the_branch():
     program = parse_script(

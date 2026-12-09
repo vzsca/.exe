@@ -145,6 +145,13 @@ def _eval_expression(node: ast.AST, variables: dict[str, object]) -> object:
         ):
             raise ValueError("repetition result is too large")
         result = _ALLOWED_BINOPS[type(node.op)](left, right)
+        # Enforce the integer bound after every operation, not only once at
+        # the root. Otherwise nested multiplication can construct enormous
+        # intermediate integers before the final result is inspected.
+        if isinstance(result, int) and not isinstance(result, bool) and result.bit_length() > 4096:
+            raise ValueError("numeric result is too large")
+        if isinstance(result, float) and not math.isfinite(result):
+            raise ValueError("numeric result must be finite")
         if isinstance(result, (str, list, tuple)) and len(result) > 1800:
             raise ValueError("expression result is too large")
         return result
