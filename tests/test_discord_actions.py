@@ -132,6 +132,37 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
             finally:
                 await bot.close()
 
+    async def test_shutdown_cancels_active_script_and_releases_tracking(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            input_started = asyncio.Event()
+
+            async def wait_for_input(*args, **kwargs):
+                input_started.set()
+                await asyncio.Future()
+
+            bot.wait_for = AsyncMock(side_effect=wait_for_input)
+            running = asyncio.create_task(
+                bot.get_command("exe").callback(
+                    ctx,
+                    script='var answer.input{str, "Question?"} = ""; @send("must not send");',
+                )
+            )
+            try:
+                await asyncio.wait_for(input_started.wait(), timeout=2)
+                self.assertIn(running, bot._script_tasks)
+
+                await bot.close()
+                await asyncio.wait_for(running, timeout=2)
+
+                self.assertTrue(running.done())
+                self.assertFalse(bot._script_tasks)
+            finally:
+                if not running.done():
+                    running.cancel()
+                    await asyncio.gather(running, return_exceptions=True)
+                await bot.close()
+
     async def test_whitelist_revocation_stops_subsequent_script_actions(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(
