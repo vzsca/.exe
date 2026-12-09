@@ -2,7 +2,8 @@
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 import re
 import time
 
@@ -659,6 +660,25 @@ def build_bot(settings: Settings) -> ExeBot:
                     if len(ids) > len(visible):
                         response += f" (and {len(ids) - len(visible)} more)"
                 await ctx.reply(response, mention_author=False)
+                return
+
+            if cleaned.lower() == "admin backup":
+                backup_directory = Path(settings.database_path).expanduser().parent / "backups"
+                filename = datetime.now(timezone.utc).strftime("exe-%Y%m%dT%H%M%S-%fZ.sqlite3")
+                try:
+                    backup_path = await asyncio.to_thread(
+                        bot.db.backup, backup_directory / filename
+                    )
+                except (StorageError, OSError) as exc:
+                    log.exception("Owner-requested SQLite backup failed (owner=%s)", ctx.author.id)
+                    await ctx.reply(f"Database backup failed: {exc}", mention_author=False)
+                    return
+                log.info("SQLite backup created: %s (owner=%s)", backup_path, ctx.author.id)
+                await ctx.reply(
+                    f"SQLite backup created: backups/{backup_path.name}. "
+                    "Copy it off the host or persistent volume for disaster recovery.",
+                    mention_author=False,
+                )
                 return
 
             match = re.fullmatch(r"admin\s+(add|remove)\s+(\S+)", cleaned, flags=re.IGNORECASE)
