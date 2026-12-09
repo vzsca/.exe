@@ -12,6 +12,7 @@ class Settings:
     owner_id: int
     script_timeout_seconds: float = 300.0
     max_script_actions: int = 1000
+    max_script_messages: int = 10
     database_path: str = "data/exe.sqlite3"
     enable_members_intent: bool = False
 
@@ -35,6 +36,17 @@ def _positive_int(name: str, default: int) -> int:
         raise RuntimeError(f"{name} must be an integer") from exc
     if not 1 <= value <= 1000:
         raise RuntimeError(f"{name} must be between 1 and 1000")
+    return value
+
+
+def _bounded_int(name: str, default: int, minimum: int, maximum: int) -> int:
+    raw = os.getenv(name, str(default))
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+    if not minimum <= value <= maximum:
+        raise RuntimeError(f"{name} must be between {minimum} and {maximum}")
     return value
 
 
@@ -69,6 +81,7 @@ def load_settings() -> Settings:
         owner_id=owner_id,
         script_timeout_seconds=_positive_float("SCRIPT_TIMEOUT_SECONDS", 300.0),
         max_script_actions=_positive_int("MAX_SCRIPT_ACTIONS", 1000),
+        max_script_messages=_bounded_int("MAX_SCRIPT_MESSAGES", 10, 1, 100),
         database_path=database_path,
         enable_members_intent=_boolean("ENABLE_MEMBERS_INTENT", False),
     )
