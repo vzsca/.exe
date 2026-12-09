@@ -232,6 +232,40 @@ class DiscordActionTests(IsolatedAsyncioTestCase):
                 finally:
                     await bot.close()
 
+    async def test_create_channel_rejects_unsafe_inherited_category_overwrite(self):
+        with TemporaryDirectory() as directory:
+            ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
+            ctx.author.guild_permissions.manage_channels = True
+            ctx.author.guild_permissions.manage_messages = False
+            ctx.guild.me.guild_permissions.manage_channels = True
+            ctx.guild.default_role = FakeRole(1, "@everyone", 0, default=True)
+
+            class FakeCategoryChannel:
+                def __init__(self):
+                    self.id = 987
+                    self.name = "Existing"
+                    self.overwrites = {
+                        ctx.guild.default_role: discord.PermissionOverwrite(
+                            manage_messages=True
+                        )
+                    }
+
+            category = FakeCategoryChannel()
+            ctx.guild.get_channel = lambda channel_id: category if channel_id == 987 else None
+            ctx.guild.categories = [category]
+            ctx.guild.create_text_channel = AsyncMock()
+            with patch("exe_bot.bot.discord.Member", FakeMember), patch(
+                "exe_bot.bot.discord.CategoryChannel", FakeCategoryChannel
+            ):
+                try:
+                    await bot.get_command("exe").callback(
+                        ctx, script='@create_channel("restricted", "987");'
+                    )
+                    self.assertIn("cannot inherit the 'manage_messages'", ctx.reply.await_args.args[0])
+                    ctx.guild.create_text_channel.assert_not_awaited()
+                finally:
+                    await bot.close()
+
     async def test_delete_channel_rejects_category_id(self):
         with TemporaryDirectory() as directory:
             ctx, _, bot = make_context(Path(directory) / "db.sqlite3")
