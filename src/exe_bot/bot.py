@@ -973,7 +973,7 @@ def build_bot(settings: Settings) -> ExeBot:
                 return
 
             await ctx.reply(
-                "Owner commands: !exe admin add @user, !exe admin remove @user, !exe admin list.",
+                "Owner commands: !exe admin add @user, !exe admin remove @user, !exe admin list, !exe admin backup.",
                 mention_author=False,
             )
             return
