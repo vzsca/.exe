@@ -119,6 +119,12 @@ def test_wal_mode_enabled_on_file_database(database):
     assert db._connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
 
 
+def test_full_synchronous_mode_enabled_for_durable_commits(database):
+    db = database
+    # SQLite reports FULL as integer value 2.
+    assert db._connection.execute("PRAGMA synchronous").fetchone()[0] == 2
+
+
 def test_online_backup_contains_committed_wal_data_and_can_be_restored(database, tmp_path):
     db = database
     db.add_whitelist(123, 456)
