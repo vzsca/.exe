@@ -534,6 +534,16 @@ def build_bot(settings: Settings) -> ExeBot:
                                       else discord.utils.get(ctx.guild.text_channels, name=raw_target))
                             if not isinstance(target, discord.TextChannel):
                                 raise ScriptError("Could not find the target text channel by ID or exact name.")
+                            if not isinstance(ctx.author, discord.Member):
+                                raise ScriptError("Could not verify your permissions in the target channel.")
+                            actor_channel_permissions = ctx.author.permissions_in(target)
+                            if not actor_channel_permissions.view_channel:
+                                raise ScriptError("You cannot send to a channel you are not allowed to view.")
+                            if not actor_channel_permissions.send_messages:
+                                raise ScriptError("You need the 'Send Messages' permission in the target channel.")
+                            bot_member = ctx.guild.me
+                            if bot_member is None or not bot_member.permissions_in(target).send_messages:
+                                raise ScriptError("The bot needs the 'Send Messages' permission in the target channel.")
                         content = action.text
                         for variable_name, variable_value in runtime_variables.items():
                             # Only user-supplied input is untrusted; native action results may
