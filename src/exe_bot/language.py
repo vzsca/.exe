@@ -315,6 +315,20 @@ def _split_statements(
     return statements
 
 
+def _merge_branch_variables(
+    variables: dict[str, object], branch_variables: dict[str, object]
+) -> None:
+    """Mark pre-existing values changed by one conditional branch as runtime-dependent.
+
+    Variables declared only inside a branch stay local to that branch. Existing
+    variables changed by the branch must not retain a compile-time value because
+    the branch may or may not execute.
+    """
+    for name, original_value in list(variables.items()):
+        if name in branch_variables and branch_variables[name] != original_value:
+            variables[name] = f"__EXE_VAR_{name}__"
+
+
 def _parse_body(
     source: str,
     line_number: int,
@@ -571,9 +585,11 @@ def _parse_one(
         dynamic = current_value == "__EXE_PENDING_INPUT__" or (
             isinstance(current_value, str) and current_value.startswith("__EXE_VAR_")
         )
-        body = _parse_body(body_source.strip(), line_number, variables, depth + 1)
+        branch_variables = variables.copy()
+        body = _parse_body(body_source.strip(), line_number, branch_variables, depth + 1)
         if not body:
             raise ScriptError(f"Line {line_number}: if body cannot be empty")
+        _merge_branch_variables(variables, branch_variables)
         return [IfEquals(None if dynamic else current_value == expected, tuple(body), (), variable_name, expected)]
 
     for_match = re.fullmatch(rf"for\s+({_NAME})\s+in\s+range\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)\s*:\s*(.+)", statement)
@@ -1367,7 +1383,11 @@ def parse_script(source: str, *, max_actions: int = 20) -> list[Instruction]:
             previous = instructions[-1]
             if previous.else_body:
                 raise ScriptError(f"Line {line_number}: an if condition can only have one else")
-            else_body = _parse_body(else_match.group(1).strip(), line_number, variables, 1)
+            branch_variables = variables.copy()
+            else_body = _parse_body(
+                else_match.group(1).strip(), line_number, branch_variables, 1
+            )
+            _merge_branch_variables(variables, branch_variables)
             instructions[-1] = IfEquals(
                 previous.matched, previous.body, tuple(else_body),
                 previous.variable_name, previous.expected,
